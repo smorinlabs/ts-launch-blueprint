@@ -73,17 +73,22 @@ git add -A
 step "install (the lockfile still lists $apps, so it is updated)"
 pnpm install --no-frozen-lockfile --prefer-offline --ignore-scripts
 
-step "core: typecheck"
-pnpm exec tsc --noEmit -p packages/core/tsconfig.json
+# Full standalone-core proof (typecheck, tests, boundaries, pack-check-core)
+# only needs to run once all apps are deleted (`cli api web`), avoiding 3x
+# redundant core tarball builds + installs on partial removals (ADR 0017).
+if [ ! -d "$scratch/apps" ]; then
+  step "core: typecheck"
+  pnpm exec tsc --noEmit -p packages/core/tsconfig.json
 
-step "core: tests"
-pnpm exec vitest run --project core
+  step "core: tests"
+  pnpm exec vitest run --project core
 
-step "core: boundaries"
-pnpm exec depcruise packages --config .dependency-cruiser.cjs --output-type err-long
+  step "core: boundaries"
+  pnpm exec depcruise packages --config .dependency-cruiser.cjs --output-type err-long
 
-step "core: standalone library build + pack-check"
-just pack-check-core
+  step "core: standalone library build + pack-check"
+  just pack-check-core
+fi
 
 step "root tooling without $apps: lint, typecheck, check-boundaries, build"
 just lint

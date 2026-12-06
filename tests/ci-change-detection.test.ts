@@ -1,4 +1,4 @@
-// Tests the CI `changes` path-detector script in `.github/workflows/ci.yml`
+// Tests the CI `changes` v2 surface-detector script in `.github/workflows/ci.yml`
 // by executing it in bash inside synthetic temporary git repositories.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,6 +11,18 @@ import { parse } from 'yaml';
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 const REPOSITORY = 'owner/repo';
 const RELEASE_BRANCH = 'release-please--branches--main--components--pkg';
+
+const FULL_MATRIX = JSON.stringify({
+  include: [
+    { os: 'ubuntu', 'node-version': '24.x' },
+    { os: 'macos', 'node-version': '24.x' },
+    { os: 'windows', 'node-version': '24.x' },
+    { os: 'ubuntu', 'node-version': '26.x' },
+  ],
+});
+const LINUX_MATRIX = JSON.stringify({
+  include: [{ os: 'ubuntu', 'node-version': '24.x' }],
+});
 
 const BASE_ROOT_PKG = JSON.stringify(
   {
@@ -103,6 +115,10 @@ interface RunOptions {
   event?: string;
   headRef?: string;
   headRepo?: string;
+  baseShaOverride?: string;
+  hasCiFull?: boolean;
+  ciPrMode?: string;
+  ciPrOsMatrix?: string;
   baseFiles?: Record<string, string>;
   mutate?: (repo: string) => void;
 }
@@ -135,6 +151,9 @@ function runDetect(
     const outputFile = join(scratch, 'output');
     writeFileSync(outputFile, '', 'utf8');
 
+    const resolvedBaseSha =
+      options.baseShaOverride !== undefined ? options.baseShaOverride : baseSha;
+
     const result = spawnSync('bash', ['-c', getDetectScript()], {
       cwd: repo,
       encoding: 'utf8',
@@ -143,10 +162,13 @@ function runDetect(
         ...process.env,
         GITHUB_OUTPUT: outputFile,
         EVENT_NAME: event,
-        BASE_SHA: event === 'pull_request' ? baseSha : '',
+        BASE_SHA: resolvedBaseSha,
         HEAD_REF: event === 'pull_request' ? headRef : '',
         HEAD_REPO: event === 'pull_request' ? headRepo : '',
         REPOSITORY,
+        HAS_CI_FULL: options.hasCiFull ? 'true' : 'false',
+        CI_PR_MODE: options.ciPrMode ?? '',
+        CI_PR_OS_MATRIX: options.ciPrOsMatrix ?? '',
       },
     });
     expect(result.status, `${result.stdout}${result.stderr}`).toBe(0);
@@ -163,163 +185,251 @@ function runDetect(
   }
 }
 
-describe.skipIf(process.platform === 'win32')('CI changes path detector', () => {
-  it('push event on docs runs everything', () => {
-    expect(runDetect({ 'docs/index.md': '# Updated\n' }, { event: 'push' })).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
+describe.skipIf(process.platform === 'win32')('CI changes v2 surface detector', () => {
+  it('push event on strictly docs-only diff takes docs fast path', () => {
+    const out = runDetect({ 'docs/index.md': '# Updated\n' }, { event: 'push' });
+    expect(out.code).toBe('false');
+    expect(out.docs).toBe('true');
+    expect(out.api_image).toBe('false');
+    expect(out.web).toBe('false');
   });
 
-  it('merge_group event on docs runs everything', () => {
-    expect(runDetect({ 'docs/index.md': '# Updated\n' }, { event: 'merge_group' })).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
+  it('merge_group event on strictly docs-only diff takes docs fast path', () => {
+    const out = runDetect({ 'docs/index.md': '# Updated\n' }, { event: 'merge_group' });
+    expect(out.code).toBe('false');
+    expect(out.docs).toBe('true');
+    expect(out.web).toBe('false');
   });
 
-  it('docs-only pull request skips heavy jobs', () => {
-    expect(
-      runDetect({
-        'docs/index.md': '# Updated\n',
-        'CHANGELOG.md': '# Changelog\n\n- docs\n',
-        '.contributors.jsonl': '{"login":"alice"}\n{"login":"bob"}\n',
-        '.vscode/settings.json': '{}\n',
-        'assets/logo.svg': '<svg/>\n',
-        '.github/ISSUE_TEMPLATE/bug.yml': 'name: Bug\n',
-        LICENSE: 'MIT\n',
-      })
-    ).toEqual({
-      code: 'false',
-      release: 'false',
-      web: 'false',
-    });
+  it('push and merge_group with missing/zero BASE_SHA fail closed to 100% full', () => {
+    for (const event of ['push', 'merge_group']) {
+      const out = runDetect(
+        { 'docs/index.md': '# Updated\n' },
+        { event, baseShaOverride: '0000000000000000000000000000000000000000' }
+      );
+      expect(out.code).toBe('true');
+      expect(out.ci_full).toBe('true');
+      expect(out.test_matrix).toBe(FULL_MATRIX);
+      expect(out.test_projects).toBe('core cli api web');
+    }
   });
 
-  it('README.md-only pull request is treated as code (packaging input) without web E2E', () => {
-    expect(runDetect({ 'README.md': '# Updated README\n' })).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'false',
-    });
+  it('push and merge_group with any non-doc edit force 100% full across all surfaces', () => {
+    const out = runDetect(
+      { 'apps/cli/src/cli.ts': 'export const cli = true;\n' },
+      { event: 'merge_group' }
+    );
+    expect(out.code).toBe('true');
+    expect(out.ci_full).toBe('true');
+    expect(out.web).toBe('true');
+    expect(out.api_image).toBe('true');
+    expect(out.test_matrix).toBe(FULL_MATRIX);
+    expect(out.test_projects).toBe('core cli api web');
   });
 
-  it('packages/core/README.md-only pull request is treated as code (core packaging input)', () => {
-    expect(runDetect({ 'packages/core/README.md': '# Updated Core README\n' })).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
+  it('docs-only pull request skips all heavy jobs', () => {
+    const out = runDetect({
+      'docs/index.md': '# Updated\n',
+      'CHANGELOG.md': '# Changelog\n\n- docs\n',
+      '.contributors.jsonl': '{"login":"alice"}\n{"login":"bob"}\n',
+      '.vscode/settings.json': '{}\n',
+      'assets/logo.svg': '<svg/>\n',
+      '.github/ISSUE_TEMPLATE/bug.yml': 'name: Bug\n',
     });
+    expect(out.code).toBe('false');
+    expect(out.release).toBe('false');
+    expect(out.web).toBe('false');
+    expect(out.api_image).toBe('false');
+    expect(out.packaging_core).toBe('false');
+    expect(out.packaging_cli).toBe('false');
+    expect(out.removable).toBe('false');
+    expect(out.repo_slow).toBe('false');
+    expect(out.docs).toBe('true');
   });
 
-  it('code pull request touching packages/core runs code and web E2E jobs', () => {
-    expect(runDetect({ 'packages/core/src/index.ts': 'export const version = 2;\n' })).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
+  it('README.md-only PR triggers CLI packaging only (no full OS test matrix or web E2E)', () => {
+    const out = runDetect({ 'README.md': '# Updated README\n' });
+    expect(out.packaging_cli).toBe('true');
+    expect(out.packaging_core).toBe('false');
+    expect(out.code).toBe('false');
+    expect(out.web).toBe('false');
+    expect(out.api_image).toBe('false');
   });
 
-  it('apps/web pull request runs code and web E2E jobs', () => {
-    expect(runDetect({ 'apps/web/src/App.tsx': 'export const App = () => null;\n' })).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
+  it('packages/core/README.md-only PR triggers core packaging only (no web E2E)', () => {
+    const out = runDetect({ 'packages/core/README.md': '# Updated Core README\n' });
+    expect(out.packaging_core).toBe('true');
+    expect(out.packaging_cli).toBe('false');
+    expect(out.code).toBe('false');
+    expect(out.web).toBe('false');
   });
 
-  it('apps/api pull request runs code and web E2E jobs', () => {
-    expect(runDetect({ 'apps/api/src/app.ts': 'export const app = null;\n' })).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
+  it('LICENSE edit triggers both packaging checks and removable without OS matrix', () => {
+    const out = runDetect({ LICENSE: 'MIT\n' });
+    expect(out.packaging_core).toBe('true');
+    expect(out.packaging_cli).toBe('true');
+    expect(out.removable).toBe('true');
+    expect(out.code).toBe('false');
   });
 
-  it('apps/cli-only pull request runs code jobs but skips web E2E', () => {
-    expect(runDetect({ 'apps/cli/src/cli.ts': 'export const cli = true;\n' })).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'false',
-    });
+  it('packages/core source edit fans out to all packages, container, packaging, and removable', () => {
+    const out = runDetect({ 'packages/core/src/index.ts': 'export const version = 2;\n' });
+    expect(out.code).toBe('true');
+    expect(out.core).toBe('true');
+    expect(out.cli).toBe('true');
+    expect(out.api).toBe('true');
+    expect(out.web).toBe('true');
+    expect(out.api_image).toBe('true');
+    expect(out.packaging_core).toBe('true');
+    expect(out.packaging_cli).toBe('true');
+    expect(out.removable).toBe('true');
+    expect(out.test_matrix).toBe(FULL_MATRIX);
+    expect(out.test_projects).toBe('core cli api web');
   });
 
-  it('manifest/tsconfig pull request runs code and web E2E jobs', () => {
-    expect(runDetect({ 'pnpm-workspace.yaml': "packages:\n  - 'packages/*'\n" })).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
-    expect(runDetect({ 'tsconfig.json': '{}\n' })).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
+  it('apps/web source edit runs web + removable only (skips api-image and pack-check)', () => {
+    const out = runDetect({ 'apps/web/src/App.tsx': 'export const App = () => null;\n' });
+    expect(out.code).toBe('true');
+    expect(out.web).toBe('true');
+    expect(out.api).toBe('false');
+    expect(out.cli).toBe('false');
+    expect(out.api_image).toBe('false');
+    expect(out.packaging_core).toBe('false');
+    expect(out.packaging_cli).toBe('false');
+    expect(out.removable).toBe('true');
+    expect(out.test_projects).toBe('web');
+  });
+
+  it('apps/api source edit fans out to web, api_image, and removable (skips cli/pack-check)', () => {
+    const out = runDetect({ 'apps/api/src/app.ts': 'export const app = null;\n' });
+    expect(out.code).toBe('true');
+    expect(out.api).toBe('true');
+    expect(out.web).toBe('true');
+    expect(out.api_image).toBe('true');
+    expect(out.removable).toBe('true');
+    expect(out.cli).toBe('false');
+    expect(out.packaging_cli).toBe('false');
+    expect(out.test_projects).toBe('api web');
+  });
+
+  it('apps/api/Dockerfile-only edit runs api_image only (skips OS matrix, web-e2e, pack-check)', () => {
+    const out = runDetect({ 'apps/api/Dockerfile': 'FROM node:25-slim\n' });
+    expect(out.api_image).toBe('true');
+    expect(out.code).toBe('false');
+    expect(out.web).toBe('false');
+    expect(out.removable).toBe('false');
+    expect(out.packaging_core).toBe('false');
+    expect(out.packaging_cli).toBe('false');
+  });
+
+  it('apps/cli source edit runs cli, packaging_cli, removable (skips web, api_image, pack-core)', () => {
+    const out = runDetect({ 'apps/cli/src/cli.ts': 'export const cli = true;\n' });
+    expect(out.code).toBe('true');
+    expect(out.cli).toBe('true');
+    expect(out.packaging_cli).toBe('true');
+    expect(out.removable).toBe('true');
+    expect(out.web).toBe('false');
+    expect(out.api_image).toBe('false');
+    expect(out.packaging_core).toBe('false');
+    expect(out.test_projects).toBe('cli');
+  });
+
+  it('apps/cli/package.json and apps/web/package.json trigger api_image (Dockerfile COPY inputs)', () => {
+    expect(runDetect({ 'apps/cli/package.json': `${BASE_CLI_PKG}\n ` }).api_image).toBe('true');
+    expect(runDetect({ 'apps/web/package.json': '{"name":"web"}\n' }).api_image).toBe('true');
+  });
+
+  it('workflow-only PR triggers repo_slow on LINUX_MATRIX only (never boots macOS/Windows)', () => {
+    const out = runDetect({ '.github/workflows/codeql.yml': 'name: codeql\n' });
+    expect(out.workflows).toBe('true');
+    expect(out.repo_slow).toBe('true');
+    expect(out.code).toBe('false');
+    expect(out.test_matrix).toBe(LINUX_MATRIX);
+  });
+
+  it('CI_PR_OS_MATRIX=linux-only scopes PR test_matrix to ubuntu/24.x unless ci:full is set', () => {
+    const slim = runDetect(
+      { 'apps/cli/src/cli.ts': 'export const cli = true;\n' },
+      { ciPrOsMatrix: 'linux-only' }
+    );
+    expect(slim.code).toBe('true');
+    expect(slim.test_matrix).toBe(LINUX_MATRIX);
+
+    const fullLabel = runDetect(
+      { 'apps/cli/src/cli.ts': 'export const cli = true;\n' },
+      { ciPrOsMatrix: 'linux-only', hasCiFull: true }
+    );
+    expect(fullLabel.ci_full).toBe('true');
+    expect(fullLabel.test_matrix).toBe(FULL_MATRIX);
+
+    const fullMergeGroup = runDetect(
+      { 'apps/cli/src/cli.ts': 'export const cli = true;\n' },
+      { event: 'merge_group', ciPrOsMatrix: 'linux-only' }
+    );
+    expect(fullMergeGroup.test_matrix).toBe(FULL_MATRIX);
+  });
+
+  it('CI_PR_MODE=full forces all surfaces even on docs-only PRs', () => {
+    const out = runDetect({ 'docs/index.md': '# Updated\n' }, { ciPrMode: 'full' });
+    expect(out.ci_full).toBe('true');
+    expect(out.code).toBe('true');
+    expect(out.web).toBe('true');
+    expect(out.test_matrix).toBe(FULL_MATRIX);
+  });
+
+  it('manifest/tsconfig/unknown paths fail closed to all surfaces', () => {
+    for (const file of ['pnpm-workspace.yaml', 'tsconfig.json', 'packages/new-pkg/src/a.ts']) {
+      const out = runDetect({ [file]: 'x\n' });
+      expect(out.code).toBe('true');
+      expect(out.web).toBe('true');
+      expect(out.api_image).toBe('true');
+      expect(out.packaging_core).toBe('true');
+      expect(out.packaging_cli).toBe('true');
+      expect(out.test_projects).toBe('core cli api web');
+    }
   });
 
   it('renaming a source file into docs/ is treated as a code change', () => {
     const sourceLines = Array.from({ length: 20 }, (_, i) => `export const line${i} = ${i};`).join(
       '\n'
     );
-    expect(
-      runDetect(
-        {},
-        {
-          baseFiles: { 'packages/core/src/mod.ts': `${sourceLines}\n` },
-          mutate: (repo) => {
-            git(repo, 'mv', 'packages/core/src/mod.ts', 'docs/renamed.md');
-          },
-        }
-      )
-    ).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
+    const out = runDetect(
+      {},
+      {
+        baseFiles: { 'packages/core/src/mod.ts': `${sourceLines}\n` },
+        mutate: (repo) => {
+          git(repo, 'mv', 'packages/core/src/mod.ts', 'docs/renamed.md');
+        },
+      }
+    );
+    expect(out.code).toBe('true');
+    expect(out.web).toBe('true');
   });
 
-  it('verified release-please version bump takes the release fast path', () => {
-    expect(runDetect(RELEASE_BUMP, { headRef: RELEASE_BRANCH })).toEqual({
-      code: 'false',
-      release: 'true',
-      web: 'false',
-    });
+  it('verified release-please version bump takes the release fast path (pack-check only)', () => {
+    const out = runDetect(RELEASE_BUMP, { headRef: RELEASE_BRANCH });
+    expect(out.release).toBe('true');
+    expect(out.packaging_core).toBe('true');
+    expect(out.packaging_cli).toBe('true');
+    expect(out.code).toBe('false');
+    expect(out.web).toBe('false');
+    expect(out.api_image).toBe('false');
   });
 
-  it('release-named branch touching source runs everything', () => {
-    expect(
-      runDetect(
+  it('tampered or non-release release-please branches fail closed to full checks', () => {
+    const cases: Array<[Record<string, string>, RunOptions]> = [
+      [
         { ...RELEASE_BUMP, 'packages/core/src/index.ts': 'export const version = 2;\n' },
-        { headRef: RELEASE_BRANCH }
-      )
-    ).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
-  });
-
-  it('release-named branch with dependency change in root package.json runs everything', () => {
-    expect(
-      runDetect(
+        { headRef: RELEASE_BRANCH },
+      ],
+      [
         {
           ...RELEASE_BUMP,
           'package.json': RELEASE_BUMP['package.json']!.replace('^4.0.0', '^4.1.0'),
         },
-        { headRef: RELEASE_BRANCH }
-      )
-    ).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
-  });
-
-  it('release-named branch with dependency change in packages/core/package.json runs everything', () => {
-    expect(
-      runDetect(
+        { headRef: RELEASE_BRANCH },
+      ],
+      [
         {
           ...RELEASE_BUMP,
           'packages/core/package.json': RELEASE_BUMP['packages/core/package.json']!.replace(
@@ -327,18 +437,9 @@ describe.skipIf(process.platform === 'win32')('CI changes path detector', () => 
             '^4.1.0'
           ),
         },
-        { headRef: RELEASE_BRANCH }
-      )
-    ).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
-  });
-
-  it('release-named branch with dependency change in apps/cli/package.json runs everything', () => {
-    expect(
-      runDetect(
+        { headRef: RELEASE_BRANCH },
+      ],
+      [
         {
           ...RELEASE_BUMP,
           'apps/cli/package.json': RELEASE_BUMP['apps/cli/package.json']!.replace(
@@ -346,94 +447,49 @@ describe.skipIf(process.platform === 'win32')('CI changes path detector', () => 
             '^16.0.0'
           ),
         },
-        { headRef: RELEASE_BRANCH }
-      )
-    ).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
-  });
-
-  it('release-named branch touching pnpm-lock.yaml runs everything', () => {
-    expect(
-      runDetect(
+        { headRef: RELEASE_BRANCH },
+      ],
+      [
         { ...RELEASE_BUMP, 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n# updated\n" },
-        { headRef: RELEASE_BRANCH }
-      )
-    ).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
-  });
-
-  it('large non-version edit on release branch runs everything (no SIGPIPE bug under pipefail)', () => {
-    const filler = Array.from({ length: 20_000 }, (_, i) => `    "k${i}": "${i}"`).join(',\n');
-    const largePkg = `${RELEASE_BUMP['package.json']!.slice(0, -2)},\n  "extra": {\n${filler}\n  }\n}\n`;
-    expect(
-      runDetect({ ...RELEASE_BUMP, 'package.json': largePkg }, { headRef: RELEASE_BRANCH })
-    ).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
-  });
-
-  it('large code diff is not misclassified as docs-only', () => {
-    const change: Record<string, string> = { 'docs/index.md': '# Updated\n' };
-    for (let i = 0; i < 3000; i += 1) {
-      change[`packages/core/src/mod_${i}.ts`] = 'export const x = 1;\n';
-    }
-    expect(runDetect(change)).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
-  });
-
-  it('release branch adding an extra key to .release-please-manifest.json runs everything', () => {
-    expect(
-      runDetect(
+        { headRef: RELEASE_BRANCH },
+      ],
+      [
         {
           ...RELEASE_BUMP,
           '.release-please-manifest.json': '{\n  ".": "1.1.0",\n  "extra": "1.0.0"\n}\n',
         },
-        { headRef: RELEASE_BRANCH }
-      )
-    ).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
-  });
-
-  it('release bump from a fork runs everything', () => {
-    expect(runDetect(RELEASE_BUMP, { headRef: RELEASE_BRANCH, headRepo: 'fork/repo' })).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
-  });
-
-  it('release bump on an ordinary branch runs everything', () => {
-    expect(runDetect(RELEASE_BUMP, { headRef: 'feature/bump' })).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
-  });
-
-  it('release-named branch without a version change runs everything', () => {
-    expect(
-      runDetect(
+        { headRef: RELEASE_BRANCH },
+      ],
+      [RELEASE_BUMP, { headRef: RELEASE_BRANCH, headRepo: 'fork/repo' }],
+      [RELEASE_BUMP, { headRef: 'feature/bump' }],
+      [
         { 'package.json': `${BASE_ROOT_PKG.replace('true', 'false')}\n` },
-        { headRef: RELEASE_BRANCH }
-      )
-    ).toEqual({
-      code: 'true',
-      release: 'false',
-      web: 'true',
-    });
+        { headRef: RELEASE_BRANCH },
+      ],
+    ];
+    for (const [change, opts] of cases) {
+      const out = runDetect(change, opts);
+      expect(out.code).toBe('true');
+      expect(out.release).toBe('false');
+    }
+  });
+
+  it('large non-version edit on release branch and large code diff have no SIGPIPE bug', () => {
+    const filler = Array.from({ length: 20_000 }, (_, i) => `    "k${i}": "${i}"`).join(',\n');
+    const largePkg = `${RELEASE_BUMP['package.json']!.slice(0, -2)},\n  "extra": {\n${filler}\n  }\n}\n`;
+    const relOut = runDetect(
+      { ...RELEASE_BUMP, 'package.json': largePkg },
+      { headRef: RELEASE_BRANCH }
+    );
+    expect(relOut.code).toBe('true');
+    expect(relOut.release).toBe('false');
+
+    const change: Record<string, string> = { 'docs/index.md': '# Updated\n' };
+    for (let i = 0; i < 3000; i += 1) {
+      change[`packages/core/src/mod_${i}.ts`] = 'export const x = 1;\n';
+    }
+    const bigOut = runDetect(change);
+    expect(bigOut.code).toBe('true');
+    expect(bigOut.web).toBe('true');
   });
 });

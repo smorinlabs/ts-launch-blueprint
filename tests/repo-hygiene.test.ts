@@ -306,15 +306,17 @@ describe('GitHub Actions workflows & Dependabot (S4: D-022, D-027)', () => {
     (name) => name.endsWith('.yml') || name.endsWith('.yaml')
   );
 
-  it('has the four expected S4 workflow files', () => {
+  it('has the expected S4 workflow files', () => {
     // ci, codeql, dependency-review, manual-pr-security-scan (+ any future).
+    // commitlint, large-file-guard, and api-contract are consolidated into ci.yml:static.
     expect(workflowFiles.length).toBeGreaterThanOrEqual(4);
     expect(workflowFiles).toContain('ci.yml');
     expect(workflowFiles).toContain('codeql.yml');
-    expect(workflowFiles).toContain('commitlint.yml');
     expect(workflowFiles).toContain('dependency-review.yml');
-    expect(workflowFiles).toContain('large-file-guard.yml');
     expect(workflowFiles).toContain('manual-pr-security-scan.yml');
+    expect(workflowFiles).not.toContain('commitlint.yml');
+    expect(workflowFiles).not.toContain('large-file-guard.yml');
+    expect(workflowFiles).not.toContain('api-contract.yml');
   });
 
   it.each(workflowFiles)('%s parses as YAML', (file) => {
@@ -343,7 +345,10 @@ describe('GitHub Actions workflows & Dependabot (S4: D-022, D-027)', () => {
       >;
     };
 
-    const visibilityStep = workflow.jobs['repository-visibility']?.steps?.[0];
+    const visibilityJob = workflow.jobs['repository-visibility'];
+    expect(visibilityJob?.if).toContain("github.event_name == 'schedule'");
+    expect(visibilityJob?.if).toContain("github.event.repository.visibility == 'public'");
+    const visibilityStep = visibilityJob?.steps?.[0];
     expect(visibilityStep?.uses).toBe('actions/github-script@v9');
     expect(visibilityStep?.with?.script).toContain('repository.visibility === "public"');
     expect(workflow.jobs.analyze?.needs).toBe('repository-visibility');
@@ -372,24 +377,26 @@ describe('GitHub Actions workflows & Dependabot (S4: D-022, D-027)', () => {
   it('ci.yml test matrix covers ubuntu/macos/windows on 24.x and ubuntu on 26.x with runner overrides', () => {
     const ci = parse(readFileSync(join(WORKFLOW_DIR, 'ci.yml'), 'utf8')) as {
       jobs: {
+        changes: {
+          steps: Array<{ id?: string; run?: string }>;
+        };
         test: {
           'runs-on': string;
           strategy: {
             'fail-fast': boolean;
-            matrix: {
-              os: string[];
-              'node-version': string[];
-              include: Array<{ os: string; 'node-version': string }>;
-            };
+            matrix: string;
           };
         };
       };
     };
     const testJob = ci.jobs.test;
     expect(testJob.strategy['fail-fast']).toBe(false);
-    expect(testJob.strategy.matrix.os).toEqual(['ubuntu', 'macos', 'windows']);
-    expect(testJob.strategy.matrix['node-version']).toEqual(['24.x']);
-    expect(testJob.strategy.matrix.include).toEqual([{ os: 'ubuntu', 'node-version': '26.x' }]);
+    expect(testJob.strategy.matrix).toBe('${{ fromJson(needs.changes.outputs.test_matrix) }}');
+    const detectRun = ci.jobs.changes.steps.find((s) => s.id === 'detect')?.run ?? '';
+    expect(detectRun).toContain('{"os":"ubuntu","node-version":"24.x"}');
+    expect(detectRun).toContain('{"os":"macos","node-version":"24.x"}');
+    expect(detectRun).toContain('{"os":"windows","node-version":"24.x"}');
+    expect(detectRun).toContain('{"os":"ubuntu","node-version":"26.x"}');
     expect(testJob['runs-on']).toContain("vars.RUNNER_UBUNTU || 'ubuntu-latest'");
     expect(testJob['runs-on']).toContain("vars.RUNNER_MACOS || 'macos-latest'");
     expect(testJob['runs-on']).toContain("vars.RUNNER_WINDOWS || 'windows-latest'");
@@ -405,18 +412,19 @@ describe('GitHub Actions workflows & Dependabot (S4: D-022, D-027)', () => {
       expect(raw).toContain('version: 10.34.3');
       expect(raw).toMatch(/cache:\s*'?pnpm'?/);
       expect(raw).toContain('pnpm install --frozen-lockfile');
-      // pnpm must be on PATH before setup-node so its cache can find the
-      // store. Collect ordering per node-setup job, assert once (the vitest
-      // no-conditional-expect rule forbids expect() inside the loop).
+      // pnpm must be on PATH before setup-node whenever setup-node uses
+      // cache:'pnpm' so its cache can find the store. Collect ordering per
+      // pnpm-cached node-setup job, assert once.
       const parsed = parse(raw) as {
-        jobs: Record<string, { steps: { uses?: string }[] }>;
+        jobs: Record<string, { steps: { uses?: string; with?: { cache?: string } }[] }>;
       };
       const orderingOk: boolean[] = [];
       for (const job of Object.values(parsed.jobs)) {
-        const uses = job.steps.map((s) => s.uses ?? '');
-        const pnpmIdx = uses.findIndex((u) => u.startsWith('pnpm/action-setup@'));
-        const nodeIdx = uses.findIndex((u) => u.startsWith('actions/setup-node@'));
-        if (nodeIdx !== -1) orderingOk.push(pnpmIdx !== -1 && pnpmIdx < nodeIdx);
+        const pnpmIdx = job.steps.findIndex((s) => (s.uses ?? '').startsWith('pnpm/action-setup@'));
+        const cachedNodeIdx = job.steps.findIndex(
+          (s) => (s.uses ?? '').startsWith('actions/setup-node@') && s.with?.cache === 'pnpm'
+        );
+        if (cachedNodeIdx !== -1) orderingOk.push(pnpmIdx !== -1 && pnpmIdx < cachedNodeIdx);
       }
       expect(orderingOk.length).toBeGreaterThan(0);
       expect(orderingOk.every(Boolean)).toBe(true);
@@ -424,21 +432,21 @@ describe('GitHub Actions workflows & Dependabot (S4: D-022, D-027)', () => {
   );
 
   // S6b field 9: docs-check must run in CI on every PR (including docs-only PRs).
-  it('ci.yml runs `just docs-check` inside the always-running lint job', () => {
+  it('ci.yml runs `just docs-check` inside the always-running static job', () => {
     const ci = parse(readFileSync(join(WORKFLOW_DIR, 'ci.yml'), 'utf8')) as {
       jobs: {
-        lint: {
+        static: {
           if?: string;
           'runs-on'?: string;
           steps: { name?: string; run?: string }[];
         };
       };
     };
-    const lintJob = ci.jobs.lint;
-    expect(lintJob).toBeDefined();
-    expect(lintJob.if).toBeUndefined();
-    expect(lintJob['runs-on']).toContain('RUNNER_UBUNTU');
-    const docsCheckStep = lintJob.steps.find((step) => step.run?.trim() === 'just docs-check');
+    const staticJob = ci.jobs.static;
+    expect(staticJob).toBeDefined();
+    expect(staticJob.if).toBeUndefined();
+    expect(staticJob['runs-on']).toContain('RUNNER_UBUNTU');
+    const docsCheckStep = staticJob.steps.find((step) => step.run?.includes('just docs-check'));
     expect(docsCheckStep).toBeDefined();
   });
 
@@ -505,111 +513,59 @@ describe('GitHub Actions workflows & Dependabot (S4: D-022, D-027)', () => {
     expect(ecosystems).toContain('npm');
   });
 
-  it('commitlint.yml enforces Conventional Commits on PRs and merge_group with dependabot split (P05)', () => {
-    const raw = readFileSync(join(WORKFLOW_DIR, 'commitlint.yml'), 'utf8');
-    const parsed = parse(raw) as {
-      on: { push?: { branches?: string[] }; pull_request?: unknown; merge_group?: unknown };
-      permissions: Record<string, unknown>;
-      concurrency: { group: string; 'cancel-in-progress': string };
-      jobs: Record<
-        string,
-        {
-          if?: string;
-          permissions?: Record<string, string>;
-          steps?: Array<{
+  it('ci.yml static job enforces Conventional Commits (with dependabot split), large-file guard, and consolidated static checks (P05)', () => {
+    const ci = parse(readFileSync(join(WORKFLOW_DIR, 'ci.yml'), 'utf8')) as {
+      jobs: {
+        static: {
+          steps: Array<{
+            id?: string;
             if?: string;
             uses?: string;
             with?: Record<string, unknown>;
-          }>;
-        }
-      >;
-    };
-
-    expect(parsed.on.push?.branches).toEqual(['main']);
-    expect(Object.prototype.hasOwnProperty.call(parsed.on, 'pull_request')).toBe(true);
-    expect(Object.prototype.hasOwnProperty.call(parsed.on, 'merge_group')).toBe(true);
-    expect(parsed.permissions).toEqual({});
-    expect(parsed.concurrency['cancel-in-progress']).toContain(
-      "github.event_name == 'pull_request'"
-    );
-
-    const humans = parsed.jobs['commitlint-humans'];
-    const dependabot = parsed.jobs['commitlint-dependabot'];
-    expect(humans).toBeDefined();
-    expect(dependabot).toBeDefined();
-    expect(humans?.if).toContain('dependabot[bot]');
-    expect(dependabot?.if).toContain('dependabot[bot]');
-    expect(humans?.permissions).toEqual({ contents: 'read', 'pull-requests': 'read' });
-    expect(dependabot?.permissions).toEqual({ contents: 'read', 'pull-requests': 'read' });
-
-    const humanCheckout = humans?.steps?.find((s) => s.uses?.startsWith('actions/checkout@'));
-    expect(humanCheckout?.with?.['fetch-depth']).toBe(0);
-    expect(humanCheckout?.with?.['persist-credentials']).toBe(false);
-
-    const humanLint = humans?.steps?.find((s) =>
-      s.uses?.startsWith('wagoid/commitlint-github-action@')
-    );
-    expect(humanLint).toBeDefined();
-    expect(humanLint?.if).toContain("github.event_name != 'merge_group'");
-    expect(humanLint?.with?.configFile).toBe('commitlint.config.mjs');
-
-    const botLint = dependabot?.steps?.find((s) =>
-      s.uses?.startsWith('wagoid/commitlint-github-action@')
-    );
-    expect(botLint).toBeDefined();
-    expect(botLint?.with?.configFile).toBe('commitlint.dependabot.config.mjs');
-    expect(raw).toMatch(/wagoid\/commitlint-github-action@[0-9a-f]{40}\s*#\s*v\d/);
-  });
-
-  it('large-file-guard.yml enforces 1MB limit outside docs/assets/ on push, PR, and merge_group (P05)', () => {
-    const raw = readFileSync(join(WORKFLOW_DIR, 'large-file-guard.yml'), 'utf8');
-    const parsed = parse(raw) as {
-      on: { push?: { branches?: string[] }; pull_request?: unknown; merge_group?: unknown };
-      permissions: Record<string, unknown>;
-      concurrency: { group: string; 'cancel-in-progress': string };
-      jobs: Record<
-        string,
-        {
-          permissions?: Record<string, string>;
-          steps?: Array<{
-            uses?: string;
-            with?: Record<string, unknown>;
-            env?: Record<string, unknown>;
             run?: string;
           }>;
-        }
-      >;
+        };
+      };
     };
+    const steps = ci.jobs.static.steps;
 
-    expect(parsed.on.push?.branches).toEqual(['main']);
-    expect(Object.prototype.hasOwnProperty.call(parsed.on, 'pull_request')).toBe(true);
-    expect(Object.prototype.hasOwnProperty.call(parsed.on, 'merge_group')).toBe(true);
-    expect(parsed.permissions).toEqual({});
-    expect(parsed.concurrency['cancel-in-progress']).toContain(
-      "github.event_name == 'pull_request'"
-    );
-    expect(raw).toContain('1048576');
-    expect(raw).toContain('docs/assets/');
-  });
+    const checkout = steps.find((s) => s.uses?.startsWith('actions/checkout@'));
+    expect(checkout?.with?.['fetch-depth']).toBe(0);
+    expect(checkout?.with?.['persist-credentials']).toBe(false);
 
-  it('ci.yml installs editorconfig-checker before pre-commit hooks and runs check-editorconfig + check-spelling (P05)', () => {
-    const ci = parse(readFileSync(join(WORKFLOW_DIR, 'ci.yml'), 'utf8')) as {
-      jobs: { lint: { steps: Array<{ run?: string }> } };
-    };
-    const steps = ci.jobs.lint.steps;
+    const commitlint = steps.find((s) => s.id === 'commitlint');
+    expect(commitlint).toBeDefined();
+    expect(commitlint?.if).toContain("github.event_name != 'merge_group'");
+    expect(commitlint?.run).toContain('commitlint.config.mjs');
+    expect(commitlint?.run).toContain('commitlint.dependabot.config.mjs');
+    expect(commitlint?.run).toContain('dependabot[bot]');
+
     const installEcIdx = steps.findIndex((s) =>
       s.run?.includes('just install-editorconfig-checker')
     );
-    const lefthookIdx = steps.findIndex((s) =>
-      s.run?.includes('lefthook run pre-commit --all-files')
-    );
-    const checkEcIdx = steps.findIndex((s) => s.run?.includes('just check-editorconfig'));
-    const checkSpellingIdx = steps.findIndex((s) => s.run?.includes('just check-spelling'));
-
+    const parallelIdx = steps.findIndex((s) => s.id === 'hygiene_parallel');
+    const parallelRun = steps[parallelIdx]?.run ?? '';
     expect(installEcIdx).toBeGreaterThanOrEqual(0);
-    expect(lefthookIdx).toBeGreaterThan(installEcIdx);
-    expect(checkEcIdx).toBeGreaterThanOrEqual(0);
-    expect(checkSpellingIdx).toBeGreaterThanOrEqual(0);
+    expect(parallelIdx).toBeGreaterThan(installEcIdx);
+    expect(parallelRun).toContain('scripts/ci-run-parallel.sh');
+    expect(parallelRun).toContain('just check-editorconfig');
+    expect(parallelRun).toContain('just check-spelling');
+    expect(parallelRun).toContain('just format-check');
+    expect(parallelRun).toContain('just docs-check');
+    expect(parallelRun).toContain('scripts/check-large-files.sh');
+
+    const largeFilesScript = readFileSync(
+      join(REPO_ROOT, 'scripts', 'check-large-files.sh'),
+      'utf8'
+    );
+    expect(largeFilesScript).toContain('1048576');
+    expect(largeFilesScript).toContain('docs/assets/');
+
+    expect(steps.some((s) => s.run?.includes('just lint'))).toBe(true);
+    expect(steps.some((s) => s.run?.includes('just check-boundaries'))).toBe(true);
+    expect(steps.some((s) => s.run?.includes('just typecheck'))).toBe(true);
+    expect(steps.some((s) => s.run?.includes('tests/repo-hygiene.test.ts'))).toBe(true);
+    expect(steps.some((s) => s.run?.includes('scripts/ci-step-summary.mjs'))).toBe(true);
   });
 
   it('zero files under .github/ carry the 18-line MIT header and updated/new YAML files use SPDX (D-024(7), P05)', () => {
@@ -640,15 +596,12 @@ describe('GitHub Actions workflows & Dependabot (S4: D-022, D-027)', () => {
       '.github/ISSUE_TEMPLATE/02-documentation-request.yml',
       '.github/ISSUE_TEMPLATE/03-bug-report.yml',
       '.github/ISSUE_TEMPLATE/config.yml',
-      '.github/workflows/api-contract.yml',
       '.github/workflows/audit-triage.yml',
       '.github/workflows/canary.yml',
       '.github/workflows/ci.yml',
       '.github/workflows/codeql.yml',
-      '.github/workflows/commitlint.yml',
       '.github/workflows/dep-audit.yml',
       '.github/workflows/dependency-review.yml',
-      '.github/workflows/large-file-guard.yml',
       '.github/workflows/manual-pr-security-scan.yml',
       '.github/workflows/publish-container.yml',
       '.github/workflows/publish.yml',
@@ -914,7 +867,9 @@ describe('coverage & pack-check CI contract (P02)', () => {
     expect(coverageStep).toBeDefined();
     expect(coverageStep?.if).toContain(ubuntu24Cond);
 
-    const testFallbackStep = steps.find((step) => step.run?.trim() === 'just test');
+    const testFallbackStep = steps.find((step) =>
+      step.run?.includes('pnpm exec vitest run "${args[@]}"')
+    );
     expect(testFallbackStep).toBeDefined();
     expect(testFallbackStep?.if).toContain(`!(${ubuntu24Cond})`);
 
@@ -937,10 +892,13 @@ describe('coverage & pack-check CI contract (P02)', () => {
     const packJob = ci.jobs['pack-check'];
     expect(packJob).toBeDefined();
     expect(packJob['runs-on']).toContain('RUNNER_UBUNTU');
-    expect(packJob.if).toContain("needs.changes.outputs.code == 'true'");
+    expect(packJob.if).toContain("needs.changes.outputs.packaging_core == 'true'");
+    expect(packJob.if).toContain("needs.changes.outputs.packaging_cli == 'true'");
     expect(packJob.if).toContain("needs.changes.outputs.release == 'true'");
-    const packCheckStep = packJob.steps.find((step) => step.run?.trim() === 'just pack-check');
-    expect(packCheckStep).toBeDefined();
+    const packCoreStep = packJob.steps.find((step) => step.run?.trim() === 'just pack-check-core');
+    const packCliStep = packJob.steps.find((step) => step.run?.includes('just pack-check-cli'));
+    expect(packCoreStep).toBeDefined();
+    expect(packCliStep).toBeDefined();
   });
 
   it('publish.yml verify job installs shell tools + editorconfig-checker before just all and runs just pack-check', () => {
@@ -1312,13 +1270,13 @@ describe('slim PR CI, merge_group, concurrency, and parallel Justfile (P03)', ()
     const allOtherJobs = Object.keys(ci.jobs).filter((name) => name !== 'ci-ok');
     const ciOk = ci.jobs['ci-ok'];
     expect(ciOk).toBeDefined();
-    expect(ciOk?.['runs-on']).toContain('RUNNER_UBUNTU');
+    expect(ciOk?.['runs-on']).toContain('RUNNER_SLIM');
     expect(ciOk?.if).toBe('always()');
     expect(ciOk?.permissions).toEqual({});
     expect(new Set(ciOk?.needs)).toEqual(new Set(allOtherJobs));
   });
 
-  it('ci.yml gates heavy code jobs on changes.outputs.code and keeps lint always-on', () => {
+  it('ci.yml gates heavy jobs on surface outputs from changes (ubuntu-slim) and keeps static always-on', () => {
     const ci = parse(readFileSync(join(WORKFLOW_DIR, 'ci.yml'), 'utf8')) as {
       jobs: Record<
         string,
@@ -1330,32 +1288,57 @@ describe('slim PR CI, merge_group, concurrency, and parallel Justfile (P03)', ()
         }
       >;
     };
-    expect(ci.jobs['changes']?.outputs).toEqual({
-      code: '${{ steps.detect.outputs.code }}',
-      release: '${{ steps.detect.outputs.release }}',
-      web: '${{ steps.detect.outputs.web }}',
-    });
-    expect(ci.jobs['lint']?.if).toBeUndefined();
-    expect(ci.jobs['lint']?.['runs-on']).toContain('RUNNER_UBUNTU');
+    expect(ci.jobs['changes']?.['runs-on']).toContain('RUNNER_SLIM');
+    expect(ci.jobs['changes']?.outputs).toEqual(
+      expect.objectContaining({
+        code: '${{ steps.detect.outputs.code }}',
+        core: '${{ steps.detect.outputs.core }}',
+        cli: '${{ steps.detect.outputs.cli }}',
+        api: '${{ steps.detect.outputs.api }}',
+        web: '${{ steps.detect.outputs.web }}',
+        api_image: '${{ steps.detect.outputs.api_image }}',
+        packaging_core: '${{ steps.detect.outputs.packaging_core }}',
+        packaging_cli: '${{ steps.detect.outputs.packaging_cli }}',
+        removable: '${{ steps.detect.outputs.removable }}',
+        repo_slow: '${{ steps.detect.outputs.repo_slow }}',
+        release: '${{ steps.detect.outputs.release }}',
+        ci_full: '${{ steps.detect.outputs.ci_full }}',
+        test_matrix: '${{ steps.detect.outputs.test_matrix }}',
+        test_projects: '${{ steps.detect.outputs.test_projects }}',
+      })
+    );
+    expect(ci.jobs['static']?.if).toBeUndefined();
+    expect(ci.jobs['static']?.['runs-on']).toContain('RUNNER_UBUNTU');
 
-    const codeCond = "needs.changes.outputs.code == 'true'";
-    for (const jobName of ['typecheck', 'test', 'check-removable', 'api-image', 'bun-lane']) {
-      expect(ci.jobs[jobName]?.needs).toBe('changes');
-      expect(ci.jobs[jobName]?.if).toBe(codeCond);
-    }
-    for (const linuxJob of ['typecheck', 'check-removable', 'api-image', 'bun-lane']) {
+    expect(ci.jobs['test']?.needs).toBe('changes');
+    expect(ci.jobs['test']?.if).toContain("needs.changes.outputs.code == 'true'");
+    expect(ci.jobs['test']?.if).toContain("needs.changes.outputs.repo_slow == 'true'");
+    expect(ci.jobs['check-removable']?.if).toBe("needs.changes.outputs.removable == 'true'");
+    expect(ci.jobs['api-image']?.if).toBe("needs.changes.outputs.api_image == 'true'");
+    expect(ci.jobs['bun-lane']?.if).toBe("needs.changes.outputs.code == 'true'");
+    expect(ci.jobs['web-e2e']?.if).toBe("needs.changes.outputs.web == 'true'");
+
+    for (const linuxJob of ['check-removable', 'api-image', 'bun-lane', 'web-e2e']) {
+      expect(ci.jobs[linuxJob]?.needs).toBe('changes');
       expect(ci.jobs[linuxJob]?.['runs-on']).toContain('RUNNER_UBUNTU');
     }
   });
 
-  it('.github/actionlint.yaml declares RUNNER_UBUNTU, RUNNER_MACOS, and RUNNER_WINDOWS', () => {
+  it('.github/actionlint.yaml declares runner and CI mode config variables', () => {
     const actionlint = parse(
       readFileSync(join(REPO_ROOT, '.github', 'actionlint.yaml'), 'utf8')
     ) as {
       'config-variables'?: string[];
     };
     expect(actionlint['config-variables']).toEqual(
-      expect.arrayContaining(['RUNNER_UBUNTU', 'RUNNER_MACOS', 'RUNNER_WINDOWS'])
+      expect.arrayContaining([
+        'RUNNER_SLIM',
+        'RUNNER_UBUNTU',
+        'RUNNER_MACOS',
+        'RUNNER_WINDOWS',
+        'CI_PR_MODE',
+        'CI_PR_OS_MATRIX',
+      ])
     );
   });
 
@@ -2479,13 +2462,12 @@ describe('fork guard & bootstrap acceptance workflow (P07)', () => {
   );
 });
 
-describe('P10 API contract snapshot workflow', () => {
+describe('P10 API contract snapshot gate (consolidated into ci.yml:static)', () => {
   const WORKFLOW_DIR = join(REPO_ROOT, '.github', 'workflows');
 
-  it('api-contract.yml runs semantic breaking-change checks on PRs touching the contract snapshot', () => {
-    const raw = readFileSync(join(WORKFLOW_DIR, 'api-contract.yml'), 'utf8');
+  it('ci.yml static job runs semantic breaking-change checks on PRs touching the contract snapshot without git fetch', () => {
+    const raw = readFileSync(join(WORKFLOW_DIR, 'ci.yml'), 'utf8');
     const parsed = parse(raw) as {
-      on?: { pull_request?: { paths?: string[] } };
       permissions?: Record<string, unknown>;
       concurrency?: { group?: string; 'cancel-in-progress'?: string };
       jobs?: Record<
@@ -2493,24 +2475,26 @@ describe('P10 API contract snapshot workflow', () => {
         {
           'runs-on'?: string;
           permissions?: Record<string, string>;
-          steps?: Array<{ run?: string; uses?: string }>;
+          steps?: Array<{ id?: string; if?: string; run?: string; uses?: string }>;
         }
       >;
     };
 
     expect(parsed.permissions).toEqual({});
-    expect(parsed.on?.pull_request?.paths).toContain('docs/api/contract.snapshot.json');
     expect(parsed.concurrency?.['cancel-in-progress']).toContain(
       "github.event_name == 'pull_request'"
     );
-    const job = parsed.jobs?.breaking;
+    const job = parsed.jobs?.static;
     expect(job).toBeDefined();
     expect(job?.['runs-on']).toContain('RUNNER_UBUNTU');
     expect(job?.permissions).toEqual({ contents: 'read' });
-    const runs = (job?.steps ?? []).map((s) => s.run ?? '').join('\n');
-    expect(runs).toContain('docs/api/contract.snapshot.json');
-    expect(runs).toContain('scripts/check-contract-breaking.mjs');
-    expect(runs).toContain('"schemaVersion":1');
+    const contractStep = job?.steps?.find((s) => s.id === 'contract');
+    expect(contractStep).toBeDefined();
+    expect(contractStep?.if).toContain("github.event_name == 'pull_request'");
+    expect(contractStep?.run).toContain('docs/api/contract.snapshot.json');
+    expect(contractStep?.run).toContain('scripts/check-contract-breaking.mjs');
+    expect(contractStep?.run).toContain('"schemaVersion":1');
+    expect(contractStep?.run).not.toContain('git fetch');
   });
 });
 
@@ -2702,17 +2686,17 @@ describe('P13 M6 security, community docs, actionlint, logos & badges contract',
       ) as { on?: Record<string, unknown> };
       return parsed.on ?? {};
     };
-    const apiContractOn = workflowOn('api-contract.yml');
-    expect(Object.hasOwn(apiContractOn, 'merge_group')).toBe(false);
-    expect(workflowRow('api-contract.yml')).not.toContain('merge_group');
     expect(Object.hasOwn(workflowOn('codeql.yml'), 'merge_group')).toBe(true);
     expect(Object.hasOwn(workflowOn('codeql.yml'), 'public')).toBe(true);
     expect(workflowRow('codeql.yml')).toContain('merge_group');
     expect(workflowRow('codeql.yml')).toContain('public');
-    expect(Object.hasOwn(workflowOn('large-file-guard.yml'), 'push')).toBe(true);
-    expect(Object.hasOwn(workflowOn('large-file-guard.yml'), 'merge_group')).toBe(true);
-    expect(workflowRow('large-file-guard.yml')).toContain('main');
-    expect(workflowRow('large-file-guard.yml')).toContain('merge_group');
+    expect(Object.hasOwn(workflowOn('ci.yml'), 'push')).toBe(true);
+    expect(Object.hasOwn(workflowOn('ci.yml'), 'merge_group')).toBe(true);
+    expect(workflowRow('ci.yml')).toContain('main');
+    expect(workflowRow('ci.yml')).toContain('merge_group');
+    expect(Object.hasOwn(workflowOn('publish-container.yml'), 'release')).toBe(true);
+    expect(Object.hasOwn(workflowOn('publish-container.yml'), 'pull_request')).toBe(false);
+    expect(workflowRow('publish-container.yml')).toContain('release');
 
     const versioning = readFileSync(join(REPO_ROOT, 'docs', 'reference', 'versioning.md'), 'utf8');
     expect(versioning).not.toContain('Uses the built-in `GITHUB_TOKEN` by default');

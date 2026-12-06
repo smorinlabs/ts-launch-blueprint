@@ -197,6 +197,37 @@ describe('publish-container behavioral guards', () => {
     }
   );
 
+  it('build enables Buildx GHA cache flags only when ACTIONS_CACHE_URL and ACTIONS_RUNTIME_TOKEN are set', async () => {
+    const calls: string[][] = [];
+    const run: RunFn = (_cmd, args) => {
+      calls.push(args);
+      if (args[0] === 'buildx') {
+        const idx = args.indexOf('--metadata-file');
+        writeFileSync(
+          args[idx + 1]!,
+          JSON.stringify({ 'containerimage.config.digest': CONFIG_DIGEST })
+        );
+        return '';
+      }
+      return IMAGE_ID;
+    };
+    const smoke = vi.fn<SmokeFn>().mockResolvedValue(undefined);
+
+    await build(REPOSITORY, '2.10.0', REVISION, { run, smoke, env: {} });
+    expect(calls[0]).not.toContain('--cache-from');
+    expect(calls[0]).not.toContain('--cache-to');
+
+    await build(REPOSITORY, '2.10.0', REVISION, {
+      run,
+      smoke,
+      env: { ACTIONS_CACHE_URL: 'https://cache.example/', ACTIONS_RUNTIME_TOKEN: 'tok' },
+    });
+    expect(calls[2]).toContain('--cache-from');
+    expect(calls[2]).toContain('type=gha,scope=api-image');
+    expect(calls[2]).toContain('--cache-to');
+    expect(calls[2]).toContain('type=gha,mode=max,scope=api-image,ignore-error=true');
+  });
+
   const containerdMetadata = {
     'buildx.build.ref': 'default/default/abc123',
     'containerimage.descriptor': {

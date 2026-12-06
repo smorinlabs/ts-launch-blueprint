@@ -9,7 +9,7 @@
 // Trade-off: we still extend @commitlint/config-conventional so dependabot
 // commits must be valid conventional commits (type, scope, subject) — only
 // the line-length checks are relaxed. Per-author selection happens in
-// .github/workflows/commitlint.yml via github.event.pull_request.user.login.
+// .github/workflows/ci.yml via github.event.pull_request.user.login.
 export default {
   extends: ['@commitlint/config-conventional'],
   rules: {
