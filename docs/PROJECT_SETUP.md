@@ -31,11 +31,13 @@ in [§2](#2-checks--configuration).
       the file to disable local hooks.
 - [ ] **Conventional Commits enforcement** (`commitlint`) — _Default: on
       (runs inside `ci.yml:static` and local `commit-msg` hook)._ Files:
-      `commitlint.config.mjs`, `commitlint.dependabot.config.mjs`. Note:
+      `commitlint.config.mjs`, `commitlint.dependabot.config.mjs` (if disabling,
+      also remove the `Commitlint` step from `.github/workflows/ci.yml`). Note:
       `release-please` depends on Conventional Commits; dropping this weakens
       automated release notes.
 - [ ] **Large-file guard** (1 MB ceiling outside `docs/assets/`) — _Default: on
-      (runs inside `ci.yml:static` via `scripts/check-large-files.sh`)._
+      (runs inside `ci.yml:static` via `scripts/check-large-files.sh`; if
+      disabling, remove the `large-files` entry from `.github/workflows/ci.yml`)._
 - [ ] **Difftree PR comments** — _Default: on._ File:
       `.github/workflows/difftree-pr-comment.yml` (retained verbatim via
       `keep_names` in `press/press-rules.toml`).

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reject newly added files over 1 MB outside docs/assets/.
+# Reject added or modified files over 1 MB outside docs/assets/.
 # Reads BASE_SHA and HEAD_SHA from the environment (defaulting HEAD_SHA to HEAD).
 set -euo pipefail
 
@@ -26,7 +26,7 @@ while IFS= read -r -d '' file; do
     echo "FAIL: ${file} is ${size} bytes (>${THRESHOLD_BYTES}); not under ${ALLOWLIST_PREFIX}"
     failed=1
   fi
-done < <(git diff -z --name-only --diff-filter=A "${BASE_SHA}...${HEAD_SHA}" || true)
+done < <(git diff -z --name-only --diff-filter=AM "${BASE_SHA}...${HEAD_SHA}" || true)
 
 if [ "${failed}" -ne 0 ]; then
   echo ""
@@ -34,4 +34,4 @@ if [ "${failed}" -ne 0 ]; then
   exit 1
 fi
 
-echo "PASS: no new files over ${THRESHOLD_BYTES} bytes outside ${ALLOWLIST_PREFIX}"
+echo "PASS: no added or modified files over ${THRESHOLD_BYTES} bytes outside ${ALLOWLIST_PREFIX}"

@@ -30,6 +30,7 @@ function parseJobLabel(argv) {
 function renderJobSummary(jobLabel, steps, stepMap, resultsDir) {
   const rows = [];
   const failedLogs = [];
+  const mappedIds = new Set();
 
   for (const rawLine of stepMap.split(/\r?\n/)) {
     const line = rawLine.trim();
@@ -37,6 +38,7 @@ function renderJobSummary(jobLabel, steps, stepMap, resultsDir) {
     const parts = line.split('|');
     if (parts.length < 3) continue;
     const [sid, label, repro, skipReason = ''] = parts;
+    mappedIds.add(sid);
     const stepInfo = steps[sid] ?? {};
     const outcome = String(stepInfo.outcome ?? 'skipped');
     let status = STATUS_ICONS[outcome] ?? outcome;
@@ -44,6 +46,16 @@ function renderJobSummary(jobLabel, steps, stepMap, resultsDir) {
       status = `⏭️ skip (${skipReason})`;
     }
     rows.push([label, status, '—', `\`${repro}\``]);
+  }
+
+  // Surface failed or cancelled prerequisite steps (e.g., `setup` or `tools`)
+  // that are not listed in STEP_MAP so the job badge never falsely shows pass.
+  for (const [sid, stepInfo] of Object.entries(steps)) {
+    if (mappedIds.has(sid)) continue;
+    const outcome = String(stepInfo?.outcome ?? '');
+    if (outcome === 'failure' || outcome === 'cancelled') {
+      rows.unshift([`Prerequisite (${sid})`, STATUS_ICONS[outcome] ?? outcome, '—', '—']);
+    }
   }
 
   if (resultsDir && existsSync(resultsDir) && statSync(resultsDir).isDirectory()) {

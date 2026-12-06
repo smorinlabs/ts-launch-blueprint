@@ -269,7 +269,18 @@ describe.skipIf(process.platform === 'win32')('CI changes v2 surface detector', 
     expect(out.packaging_core).toBe('true');
     expect(out.packaging_cli).toBe('true');
     expect(out.removable).toBe('true');
+    expect(out.removable_full).toBe('true');
     expect(out.code).toBe('false');
+  });
+
+  it('check-removable harness edit combined with web test still sets removable_full=true', () => {
+    const out = runDetect({
+      'scripts/check-removable.sh': '#!/bin/sh\n',
+      'apps/web/tests/App.test.tsx': '// test\n',
+    });
+    expect(out.removable).toBe('true');
+    expect(out.removable_full).toBe('true');
+    expect(out.web).toBe('true');
   });
 
   it('packages/core source edit fans out to all packages, container, packaging, and removable', () => {

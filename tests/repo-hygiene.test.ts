@@ -2987,13 +2987,14 @@ describe('P13 M6 security, community docs, actionlint, logos & badges contract',
     it('ci.yml check-removable proves core-only standalone library (cli api web) and Justfile exposes pack-check-core', () => {
       const ci = parse(readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8')) as {
         jobs: {
-          'check-removable': { steps: Array<{ run?: string }> };
+          'check-removable': { steps: Array<{ id?: string; run?: string }> };
         };
       };
-      const allRemovedStep = ci.jobs['check-removable'].steps.find(
-        (s) => s.run?.trim() === 'just check-removable cli api web'
-      );
+      const allRemovedStep = ci.jobs['check-removable'].steps.find((s) => s.id === 'removable_all');
       expect(allRemovedStep).toBeDefined();
+      expect(allRemovedStep?.run).toContain('for app in cli api web');
+      expect(allRemovedStep?.run).toContain('just check-removable "${apps[@]}"');
+      expect(allRemovedStep?.run).toContain('just pack-check-core');
 
       const justfile = readFileSync(join(REPO_ROOT, 'Justfile'), 'utf8');
       expect(justfile).toMatch(/^pack-check-core:/m);

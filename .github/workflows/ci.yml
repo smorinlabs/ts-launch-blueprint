@@ -17,8 +17,9 @@ on:
     branches: [main]
     # `labeled` is intentionally omitted: adding it causes concurrency thrash
     # on cosmetic labels (e.g. dependabot/release-please) and risks a false-green
-    # `ci-ok` if jobs skip on non-`ci:full` labels. Apply `ci:full` before push
-    # or click "Re-run all jobs" to force a full run.
+    # `ci-ok` if jobs skip on non-`ci:full` labels. Apply `ci:full` before push;
+    # "Re-run all jobs" replays the original event payload, so push a new commit
+    # to pick up a label added later.
     types: [opened, synchronize, reopened, ready_for_review]
   # The merge queue emits merge_group (not pull_request) for its speculative
   # merge — without this trigger the ci-ok required check never reports and
@@ -55,6 +56,7 @@ jobs:
       packaging_core: ${{ steps.detect.outputs.packaging_core }}
       packaging_cli: ${{ steps.detect.outputs.packaging_cli }}
       removable: ${{ steps.detect.outputs.removable }}
+      removable_full: ${{ steps.detect.outputs.removable_full }}
       repo_slow: ${{ steps.detect.outputs.repo_slow }}
       openapi: ${{ steps.detect.outputs.openapi }}
       docs: ${{ steps.detect.outputs.docs }}
@@ -93,13 +95,13 @@ jobs:
 
           code=false core=false cli=false api=false web=false
           api_image=false packaging_core=false packaging_cli=false
-          removable=false repo_slow=false openapi=false
+          removable=false removable_full=false repo_slow=false openapi=false
           docs=false workflows=false release=false ci_full=false
 
           set_all_full() {
             code=true core=true cli=true api=true web=true
             api_image=true packaging_core=true packaging_cli=true
-            removable=true repo_slow=true openapi=true
+            removable=true removable_full=true repo_slow=true openapi=true
             docs=true workflows=true release=false ci_full=true
           }
 
@@ -125,6 +127,7 @@ jobs:
               echo "packaging_core=$packaging_core"
               echo "packaging_cli=$packaging_cli"
               echo "removable=$removable"
+              echo "removable_full=$removable_full"
               echo "repo_slow=$repo_slow"
               echo "openapi=$openapi"
               echo "docs=$docs"
@@ -259,6 +262,7 @@ jobs:
                 packaging_core=true
                 packaging_cli=true
                 removable=true
+                removable_full=true
                 docs=true
                 ;;
 
@@ -361,6 +365,7 @@ jobs:
               # Removable check harness.
               scripts/check-removable.sh)
                 removable=true
+                removable_full=true
                 repo_slow=true
                 ;;
 
@@ -372,6 +377,7 @@ jobs:
                 api=true
                 web=true
                 removable=true
+                removable_full=true
                 repo_slow=true
                 ;;
 
@@ -505,22 +511,51 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-          cfg="commitlint.config.mjs"
-          if [ "${EVENT_NAME}" = "pull_request" ] && [ "${PR_AUTHOR}" = "dependabot[bot]" ]; then
-            cfg="commitlint.dependabot.config.mjs"
+          lint_commit() {
+            local sha="$1"
+            local author cfg="commitlint.config.mjs"
+            author="$(git show -s --format='%an <%ae>' "$sha")"
+            case "$author" in
+              *dependabot\[bot\]*) cfg="commitlint.dependabot.config.mjs" ;;
+            esac
+            git show -s --format=%B "$sha" | pnpm exec commitlint --config "${cfg}"
+          }
+          if [ "${EVENT_NAME}" = "pull_request" ]; then
+            cfg="commitlint.config.mjs"
+            if [ "${PR_AUTHOR}" = "dependabot[bot]" ]; then
+              cfg="commitlint.dependabot.config.mjs"
+            fi
+            if [ -z "${BASE_SHA}" ] \
+                || [ "${BASE_SHA}" = "0000000000000000000000000000000000000000" ] \
+                || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+              git log -1 --pretty=%B "${HEAD_SHA}" | pnpm exec commitlint --config "${cfg}"
+              exit 0
+            fi
+            count="$(git rev-list --count "${BASE_SHA}..${HEAD_SHA}")"
+            if [ "${count}" -eq 0 ]; then
+              echo "INFO: no commits in range ${BASE_SHA}..${HEAD_SHA} - skipping"
+              exit 0
+            fi
+            pnpm exec commitlint --from "${BASE_SHA}" --to "${HEAD_SHA}" --config "${cfg}"
+            exit 0
           fi
+          # On push to main, apply the dependabot config per commit so merged
+          # dependabot PRs with >200-char release-notes URLs do not fail main.
           if [ -z "${BASE_SHA}" ] \
               || [ "${BASE_SHA}" = "0000000000000000000000000000000000000000" ] \
               || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-            git log -1 --pretty=%B "${HEAD_SHA}" | pnpm exec commitlint --config "${cfg}"
+            lint_commit "${HEAD_SHA}"
             exit 0
           fi
-          count="$(git rev-list --count "${BASE_SHA}..${HEAD_SHA}")"
-          if [ "${count}" -eq 0 ]; then
-            echo "INFO: no commits in range ${BASE_SHA}..${HEAD_SHA} - skipping"
+          commits="$(git rev-list --no-merges "${BASE_SHA}..${HEAD_SHA}")"
+          if [ -z "${commits}" ]; then
+            echo "INFO: no non-merge commits in range ${BASE_SHA}..${HEAD_SHA} - skipping"
             exit 0
           fi
-          pnpm exec commitlint --from "${BASE_SHA}" --to "${HEAD_SHA}" --config "${cfg}"
+          while IFS= read -r sha; do
+            [ -n "$sha" ] || continue
+            lint_commit "$sha"
+          done <<< "${commits}"
       - name: Fast hygiene checks (parallel, zero-interleaving)
         id: hygiene_parallel
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && steps.tools.outcome == 'success' }}
@@ -792,6 +827,7 @@ jobs:
             !cancelled() &&
             steps.setup.outcome == 'success' &&
             (needs.changes.outputs.ci_full == 'true' ||
+             needs.changes.outputs.removable_full == 'true' ||
              needs.changes.outputs.core == 'true' ||
              needs.changes.outputs.cli == 'true' ||
              (needs.changes.outputs.api != 'true' && needs.changes.outputs.web != 'true'))
@@ -807,6 +843,7 @@ jobs:
             !cancelled() &&
             steps.setup.outcome == 'success' &&
             (needs.changes.outputs.ci_full == 'true' ||
+             needs.changes.outputs.removable_full == 'true' ||
              needs.changes.outputs.core == 'true' ||
              needs.changes.outputs.api == 'true' ||
              (needs.changes.outputs.cli != 'true' && needs.changes.outputs.web != 'true'))
@@ -824,6 +861,7 @@ jobs:
             !cancelled() &&
             steps.setup.outcome == 'success' &&
             (needs.changes.outputs.ci_full == 'true' ||
+             needs.changes.outputs.removable_full == 'true' ||
              needs.changes.outputs.core == 'true' ||
              needs.changes.outputs.web == 'true' ||
              (needs.changes.outputs.cli != 'true' && needs.changes.outputs.api != 'true'))
@@ -835,7 +873,20 @@ jobs:
       - name: Removable app check (all apps — standalone core library)
         id: removable_all
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: just check-removable cli api web
+        run: |
+          set -euo pipefail
+          apps=()
+          for app in cli api web; do
+            [ -d "apps/${app}" ] && apps+=("${app}")
+          done
+          if [ "${#apps[@]}" -gt 0 ]; then
+            just check-removable "${apps[@]}"
+          else
+            pnpm exec tsc --noEmit -p packages/core/tsconfig.json
+            pnpm exec vitest run --project core
+            pnpm exec depcruise packages --config .dependency-cruiser.cjs --output-type err-long
+            just pack-check-core
+          fi
       - name: Write job summary
         if: ${{ !cancelled() }}
         env:
@@ -865,14 +916,18 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Check whether apps/api/Dockerfile exists
+      - name: Check whether apps/api exists and has Dockerfile
         id: api-check
         run: |
-          if [ -f apps/api/Dockerfile ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
+          set -euo pipefail
+          if [ ! -f apps/api/package.json ]; then
             echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "INFO: apps/api/Dockerfile not present - skipping api-image"
+            echo "INFO: apps/api/package.json not present - skipping api-image"
+          elif [ ! -f apps/api/Dockerfile ]; then
+            echo "::error::apps/api/package.json exists but apps/api/Dockerfile is missing"
+            exit 1
+          else
+            echo "exists=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Set up Node.js
         if: steps.api-check.outputs.exists == 'true'

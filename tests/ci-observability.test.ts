@@ -83,6 +83,31 @@ describe('Pattern C CI observability helpers', () => {
         expect(summary).toContain(
           '<summary><b>❌ bad-check</b> — repro: <code>just bad</code></summary>'
         );
+
+        // Prerequisite failure not in STEP_MAP must still flip the job badge to failed.
+        const prerequisiteFile = join(dir, 'prerequisite-summary.md');
+        writeFileSync(prerequisiteFile, '', 'utf8');
+        const prerequisiteRes = spawnSync(
+          process.execPath,
+          [join(REPO_ROOT, 'scripts', 'ci-step-summary.mjs'), '--job', 'static'],
+          {
+            encoding: 'utf8',
+            env: {
+              ...process.env,
+              GITHUB_STEP_SUMMARY: prerequisiteFile,
+              STEPS_JSON: JSON.stringify({
+                setup: { outcome: 'failure' },
+                oxlint: { outcome: 'skipped' },
+              }),
+              STEP_MAP: 'oxlint|Lint (oxlint)|just lint|',
+            },
+          }
+        );
+        expect(prerequisiteRes.stderr).toBe('');
+        expect(prerequisiteRes.status).toBe(0);
+        const prerequisiteSummary = readFileSync(prerequisiteFile, 'utf8');
+        expect(prerequisiteSummary).toContain('### `static` — ❌ 1 failed');
+        expect(prerequisiteSummary).toContain('| Prerequisite (setup) | ❌ fail |');
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
