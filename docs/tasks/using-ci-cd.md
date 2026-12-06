@@ -6,23 +6,20 @@ This guide explains how testing, linting, security scanning, and releases are au
 
 The repository ships the following workflows under `.github/workflows/`:
 
-| Workflow                  | File                          | Trigger                                                                |
-| ------------------------- | ----------------------------- | ---------------------------------------------------------------------- |
-| API Contract              | `api-contract.yml`            | PRs touching `docs/api/contract.snapshot.json`                         |
-| Canary                    | `canary.yml`                  | weekly schedule (`0 6 * * 2`), `workflow_dispatch`                     |
-| CI                        | `ci.yml`                      | push to `main`, PRs targeting `main`, `merge_group`                    |
-| CodeQL Advanced           | `codeql.yml`                  | push/PR to `main`, `merge_group`, weekly schedule, `public`            |
-| Commitlint                | `commitlint.yml`              | push to `main`, PRs, `merge_group`                                     |
-| Dependency Audit          | `dep-audit.yml`               | weekly schedule (`0 5 * * 1`), `workflow_dispatch`                     |
-| Dependency review         | `dependency-review.yml`       | pull requests targeting `main`                                         |
-| Difftree PR Comment       | `difftree-pr-comment.yml`     | pull requests (`opened`, `reopened`, `synchronize`, `edited`)          |
-| Large File Guard          | `large-file-guard.yml`        | push to `main`, pull requests, `merge_group`                           |
-| Manual PR Security Review | `manual-pr-security-scan.yml` | `workflow_dispatch` (manual)                                           |
-| Press Verify              | `press-verify.yml`            | pull requests, `merge_group`, push to `main`                           |
-| Publish                   | `publish.yml`                 | `v*` tag push, `workflow_dispatch` (from a `v*` tag)                   |
-| Publish Container         | `publish-container.yml`       | PRs to `main` touching API/core, `merge_group`, `release: [published]` |
-| Release Please            | `release-please.yml`          | push to `main`, `workflow_dispatch`                                    |
-| Secret Scan               | `secret-scan.yml`             | push to `main`, pull requests                                          |
+| Workflow                  | File                          | Trigger                                                       |
+| ------------------------- | ----------------------------- | ------------------------------------------------------------- |
+| Canary                    | `canary.yml`                  | weekly schedule (`0 6 * * 2`), `workflow_dispatch`            |
+| CI                        | `ci.yml`                      | push to `main`, PRs targeting `main`, `merge_group`           |
+| CodeQL Advanced           | `codeql.yml`                  | push/PR to `main`, `merge_group`, weekly schedule, `public`   |
+| Dependency Audit          | `dep-audit.yml`               | weekly schedule (`0 5 * * 1`), `workflow_dispatch`            |
+| Dependency review         | `dependency-review.yml`       | pull requests targeting `main`                                |
+| Difftree PR Comment       | `difftree-pr-comment.yml`     | pull requests (`opened`, `reopened`, `synchronize`, `edited`) |
+| Manual PR Security Review | `manual-pr-security-scan.yml` | `workflow_dispatch` (manual)                                  |
+| Press Verify              | `press-verify.yml`            | pull requests, `merge_group`, push to `main`                  |
+| Publish                   | `publish.yml`                 | `v*` tag push, `workflow_dispatch` (from a `v*` tag)          |
+| Publish Container         | `publish-container.yml`       | `release: [published]`                                        |
+| Release Please            | `release-please.yml`          | push to `main`, `workflow_dispatch`                           |
+| Secret Scan               | `secret-scan.yml`             | push to `main`, pull requests                                 |
 
 - **Optional / env-or-secret-gated org workflows** (shipped in stamped child repositories, inert unless configured; see [Project Setup](../PROJECT_SETUP.md) and [ADR 0015](../adr/0015-security-scanning-and-optional-org-automation.md)): `audit-triage.yml` (weekly Muse triage; requires `vars.MUSE_CI_ENABLED == 'true'` and `META_MUSE_CI_API_KEY`), `claude.yml` (`@claude` mentions; auto-skips when `CLAUDE_CODE_OAUTH_TOKEN` is unset), and `claude-code-review.yml` (automated PR review; auto-skips when `CLAUDE_CODE_OAUTH_TOKEN` is unset).
 - **Blueprint-only maintenance workflows** (removed on `press rebrand` via `press/press-rules.toml`): `bootstrap-acceptance.yml`, `template-receipt-guard.yml`, and `update-contributors.yml`.
@@ -33,16 +30,15 @@ The main quality gate. Runs on pushes to `main`, pull requests targeting `main`,
 
 **Jobs**:
 
-- `changes` — detects whether a PR modifies code (`code`), web/API surfaces (`web`), or is a verified `release-please` version bump (`release`), so docs-only PRs skip heavy builds/tests while keeping `lint` required.
-- `lint` — always runs (`actions/checkout@v7`, `pnpm/action-setup` `10.34.3`, `actions/setup-node@v7`, `extractions/setup-just`): runs `just check-shell check-workflows`, `just check-editorconfig`, `just check-spelling`, `just format-check`, `just lint`, `just docs-check`, and `pnpm exec lefthook run pre-commit --all-files`.
-- `typecheck` — runs `just check-boundaries` and `just typecheck` when `changes.outputs.code == 'true'`.
-- `test` — 4-cell OS × Node matrix (`ubuntu`, `macos`, `windows` on `24.x`, plus `ubuntu` on `26.x`). Runs `just build`, `just coverage` + tokenless Codecov OIDC upload on `ubuntu / 24.x` (enforcing `95/95/90/95` thresholds), and `just test` on the remaining cells.
-- `pack-check` — validates `apps/cli` packaging (`just build` + `just pack-check`: `publint`, `attw`, packed file whitelist, and tarball install smoke test) when `code == 'true'` or `release == 'true'`.
-- `check-removable` — verifies `just check-removable cli`, `api web`, and `web` when `code == 'true'`.
-- `api-image` — builds `apps/api/Dockerfile`, runs `scripts/smoke-api.sh`, and verifies graceful `SIGTERM` exit `0`.
-- `bun-lane` — advisory (`continue-on-error: true`) non-E2E test lane under Bun (`bun run vitest run --exclude tests/e2e.test.ts`).
-- `web-e2e` — runs Playwright Chromium E2E (`just test-web-e2e`) when `web == 'true'` and `apps/web/package.json` exists.
-- `ci-ok` — single required aggregate gate: passes when every needed job succeeds or is skipped, and fails if any needed job fails or is cancelled.
+- `changes` (`ubuntu-slim`) — fail-closed surface detector classifying workspace packages (`code`, `core`, `cli`, `api`, `web`), container/packaging/removable/repo surfaces (`api_image`, `packaging_core`, `packaging_cli`, `removable`, `repo_slow`, `openapi`), verified `release-please` bumps (`release`), and dynamic `test_matrix` / `test_projects`. Docs-only fast path applies on PRs, `merge_group`, and `push: main`; `ci:full` label or `vars.CI_PR_MODE=full` forces a full PR run; `vars.CI_PR_OS_MATRIX=linux-only` optionally limits PR testing to `ubuntu / 24.x` on cost-constrained private repositories while keeping full cross-OS on `merge_group` and `push: main`.
+- `static` — always runs at `t=0` (`actions/checkout@v7`, `pnpm/action-setup` `10.34.3`, `actions/setup-node@v7`, `extractions/setup-just`): runs `just lint`, `just check-boundaries`, `just typecheck`, `actionlint`, API contract breaking-change check (`scripts/check-contract-breaking.mjs`), `tests/repo-hygiene.test.ts`, `commitlint` (with per-author dependabot config), plus zero-interleaving parallel `oxfmt`, `check-shell`, `check-editorconfig`, `check-spelling`, `docs-check`, and `scripts/check-large-files.sh`, writing a unified Pattern C Markdown scoreboard via `scripts/ci-step-summary.mjs`.
+- `test` — dynamic OS × Node matrix (`ubuntu`, `macos`, `windows` on `24.x`, plus `ubuntu` on `26.x`). `ubuntu / 24.x` runs full code coverage + tokenless Codecov OIDC upload (`95/95/90/95` thresholds) and `--project repo`; secondary OS cells build and test only affected code projects (excluding `--project repo`).
+- `pack-check` — validates `packages/core` (`just pack-check-core`) and `apps/cli` (`just pack-check-cli`) packaging selectively when `packaging_core`, `packaging_cli`, or `release` is active.
+- `check-removable` — verifies targeted app deletion checks (`cli`, `api web`, `web`, and standalone core `cli api web`) when `removable == 'true'`.
+- `api-image` — consolidated PR/`merge_group` container gate (`api_image == 'true'`): uses Docker Buildx + GHA layer cache, runs `node scripts/publish-container.mjs check`, full `scripts/smoke-api.sh`, and graceful `SIGTERM` exit `0`.
+- `bun-lane` — advisory (`continue-on-error: true`) non-E2E test lane under Bun scoped to affected code projects.
+- `web-e2e` — runs Playwright Chromium E2E (`just test-web-e2e`, building `api` + `web` only) when `web == 'true'` and `apps/web/package.json` exists.
+- `ci-ok` (`ubuntu-slim`) — single required aggregate gate: passes when every needed job succeeds or is skipped, writes a top-level workflow scoreboard to `$GITHUB_STEP_SUMMARY`, and fails if any needed job fails or is cancelled.
 
 ### CodeQL Advanced (`codeql.yml`)
 
@@ -65,7 +61,7 @@ Runs on every push to `main` (plus manual re-trigger). Watches Conventional Comm
 ### Publish (`publish.yml`) & Container Publish (`publish-container.yml`)
 
 - `publish.yml` is triggered by a `v*` tag push (or manual `workflow_dispatch` from a `v*` tag; ADR 0017): `verify` asserts tag ancestry on `main`, root/core/CLI/manifest version parity, `just all`, and `just pack-check` (`pack-check-core` + `pack-check-cli`); `publish` runs inside the protected `npm` environment for `apps/cli` using npm Trusted Publishing (OIDC), and `publish-core` runs in parallel for `packages/core` when `vars.PUBLISH_CORE == 'true'`.
-- `publish-container.yml` checks building/smoking `apps/api/Dockerfile` on PRs/`merge_group` and publishes versioned GHCR images on `release: [published]`.
+- `publish-container.yml` publishes versioned GHCR images on `release: [published]` (PR and `merge_group` container build/smoke validation runs in `ci.yml:api-image`).
 
 ### Difftree PR Comment (`difftree-pr-comment.yml`)
 
@@ -113,3 +109,7 @@ Run `just coverage` and `just pack-check` separately when verifying full CI cove
   ```
 - **Tighten PR security checks**: adjust `fail-on-severity` in `.github/workflows/dependency-review.yml` or run `just audit` locally before opening a PR.
 - **Cache is already handled** by `actions/setup-node@v7`'s built-in `cache: 'pnpm'`, keyed to `pnpm-lock.yaml` — no manual `actions/cache` step is needed.
+- **Optional spend controls (private repositories)**:
+  - Set repository variable `CI_PR_OS_MATRIX=linux-only` to run only `ubuntu / 24.x` on pull requests (full 4-cell cross-OS matrix still runs on `merge_group`, `push: main`, `ci:full` label, and weekly `canary.yml`).
+  - Set `CI_PR_MODE=full` (or apply the `ci:full` PR label before pushing) to bypass selective surface gating and run every job on a PR.
+- **Scaling past blueprint size**: This template keeps zero extra task-runner dependencies (ADR 0001) while `just build` + `just typecheck` + code tests finish in a few seconds. If a child repository grows beyond ~15 workspace packages or build+test exceeds 60–90s, consider **Turborepo v2** (`turbo query affected` + remote cache), or **Nx** at 25+ packages / polyglot workspaces.

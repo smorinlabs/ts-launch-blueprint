@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: MIT
 
-# CI — slim PR gates + 4-cell cross-OS matrix for the TypeScript port (P03).
+# CI — surface-gated PR pipeline with Pattern C observability and 4-cell
+# cross-OS matrix for the TypeScript blueprint (P03).
 #
-# `changes` gates heavy jobs on docs-only and verified release-please PRs;
-# `lint` (including `docs-check`) always runs; `ci-ok` is the single aggregate
-# gate for rulesets / merge queues (skipped jobs count as success).
+# `changes` (ubuntu-slim) classifies touched surfaces fail-closed; `static`
+# always runs at t=0 with Pattern A annotating steps + Pattern B parallel
+# hygiene + unified Pattern C step summary; `ci-ok` (ubuntu-slim) is the single
+# aggregate gate for rulesets / merge queues (skipped jobs count as success).
 
 name: CI
 
@@ -13,6 +15,12 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # `labeled` is intentionally omitted: adding it causes concurrency thrash
+    # on cosmetic labels (e.g. dependabot/release-please) and risks a false-green
+    # `ci-ok` if jobs skip on non-`ci:full` labels. Apply `ci:full` before push;
+    # "Re-run all jobs" replays the original event payload, so push a new commit
+    # to pick up a label added later.
+    types: [opened, synchronize, reopened, ready_for_review]
   # The merge queue emits merge_group (not pull_request) for its speculative
   # merge — without this trigger the ci-ok required check never reports and
   # every queue entry deadlocks at "Expected".
@@ -26,47 +34,177 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Detect whether a PR touches code beyond docs/prose or is a verified
-  # release-please version bump, so heavy jobs skip when safe.
+  # Tier-0 fail-closed surface detector on ubuntu-slim (0.333x billing rate).
+  # Outputs:
+  # - code/core/cli/api/web: reverse-transitive workspace code surfaces
+  # - api_image/packaging_core/packaging_cli/removable/repo_slow: heavy gates
+  # - openapi/docs/workflows/release/ci_full: lifecycle & fast paths
+  # - test_matrix / test_projects: dynamic matrix & project scope for `test`
   changes:
     name: changes
-    runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
+    runs-on: ${{ vars.RUNNER_SLIM || 'ubuntu-slim' }}
     timeout-minutes: 5
     permissions:
       contents: read
     outputs:
       code: ${{ steps.detect.outputs.code }}
-      release: ${{ steps.detect.outputs.release }}
+      core: ${{ steps.detect.outputs.core }}
+      cli: ${{ steps.detect.outputs.cli }}
+      api: ${{ steps.detect.outputs.api }}
       web: ${{ steps.detect.outputs.web }}
+      api_image: ${{ steps.detect.outputs.api_image }}
+      packaging_core: ${{ steps.detect.outputs.packaging_core }}
+      packaging_cli: ${{ steps.detect.outputs.packaging_cli }}
+      removable: ${{ steps.detect.outputs.removable }}
+      removable_full: ${{ steps.detect.outputs.removable_full }}
+      repo_slow: ${{ steps.detect.outputs.repo_slow }}
+      openapi: ${{ steps.detect.outputs.openapi }}
+      docs: ${{ steps.detect.outputs.docs }}
+      workflows: ${{ steps.detect.outputs.workflows }}
+      release: ${{ steps.detect.outputs.release }}
+      ci_full: ${{ steps.detect.outputs.ci_full }}
+      test_matrix: ${{ steps.detect.outputs.test_matrix }}
+      test_projects: ${{ steps.detect.outputs.test_projects }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Detect code changes
+      - name: Detect changed surfaces
         id: detect
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: >-
+            ${{
+              github.event.pull_request.base.sha ||
+              github.event.merge_group.base_sha ||
+              github.event.before
+            }}
           HEAD_REF: ${{ github.head_ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           REPOSITORY: ${{ github.repository }}
+          HAS_CI_FULL: >-
+            ${{ contains(github.event.pull_request.labels.*.name, 'ci:full') }}
+          CI_PR_MODE: ${{ vars.CI_PR_MODE }}
+          CI_PR_OS_MATRIX: ${{ vars.CI_PR_OS_MATRIX }}
         run: |
           set -euo pipefail
+          FULL_MATRIX='{"include":[{"os":"ubuntu","node-version":"24.x"},{"os":"macos","node-version":"24.x"},{"os":"windows","node-version":"24.x"},{"os":"ubuntu","node-version":"26.x"}]}'
+          LINUX_MATRIX='{"include":[{"os":"ubuntu","node-version":"24.x"}]}'
+
+          code=false core=false cli=false api=false web=false
+          api_image=false packaging_core=false packaging_cli=false
+          removable=false removable_full=false repo_slow=false openapi=false
+          docs=false workflows=false release=false ci_full=false
+
+          set_all_full() {
+            code=true core=true cli=true api=true web=true
+            api_image=true packaging_core=true packaging_cli=true
+            removable=true removable_full=true repo_slow=true openapi=true
+            docs=true workflows=true release=false ci_full=true
+          }
+
           emit() {
+            local matrix="$FULL_MATRIX"
+            if [ "${EVENT_NAME}" = "pull_request" ] && [ "$ci_full" != "true" ]; then
+              if [ "$code" != "true" ] || [ "${CI_PR_OS_MATRIX:-}" = "linux-only" ]; then
+                matrix="$LINUX_MATRIX"
+              fi
+            fi
+            local projects=""
+            [ "$core" = "true" ] && projects="${projects:+$projects }core"
+            [ "$cli" = "true" ] && projects="${projects:+$projects }cli"
+            [ "$api" = "true" ] && projects="${projects:+$projects }api"
+            [ "$web" = "true" ] && projects="${projects:+$projects }web"
             {
-              echo "code=$1"
-              echo "release=$2"
-              echo "web=$3"
+              echo "code=$code"
+              echo "core=$core"
+              echo "cli=$cli"
+              echo "api=$api"
+              echo "web=$web"
+              echo "api_image=$api_image"
+              echo "packaging_core=$packaging_core"
+              echo "packaging_cli=$packaging_cli"
+              echo "removable=$removable"
+              echo "removable_full=$removable_full"
+              echo "repo_slow=$repo_slow"
+              echo "openapi=$openapi"
+              echo "docs=$docs"
+              echo "workflows=$workflows"
+              echo "release=$release"
+              echo "ci_full=$ci_full"
+              echo "test_matrix=$matrix"
+              echo "test_projects=$projects"
             } >> "$GITHUB_OUTPUT"
           }
+
+          # Strict docs-only allowlist (never includes README.md,
+          # packages/core/README.md, LICENSE, or docs/api/contract.snapshot.json).
+          is_strict_docs_only() {
+            local files="$1"
+            [ -n "$files" ] || return 1
+            local f
+            while IFS= read -r f; do
+              [ -n "$f" ] || continue
+              case "$f" in
+                README.md|packages/core/README.md|LICENSE|docs/api/contract.snapshot.json)
+                  return 1
+                  ;;
+                docs/*|assets/*|.vscode/*|.cursor/*|.windsurf|.windsurf/*|*.md|.github/ISSUE_TEMPLATE/*|.contributors.jsonl|projects/*|.project-harness/*)
+                  ;;
+                *)
+                  return 1
+                  ;;
+              esac
+            done <<< "$files"
+            return 0
+          }
+
+          # Non-PR events (merge_group / push to main): allow strictly docs-only
+          # fast path when BASE_SHA is valid; fail closed to 100% FULL otherwise.
           if [ "${EVENT_NAME}" != "pull_request" ]; then
-            emit true false true
+            if [ -n "${BASE_SHA}" ] \
+                && [ "${BASE_SHA}" != "0000000000000000000000000000000000000000" ] \
+                && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+              changed="$(git diff --no-renames --name-only "${BASE_SHA}...HEAD")"
+              if is_strict_docs_only "$changed"; then
+                docs=true
+                emit
+                echo "INFO: ${EVENT_NAME} strictly docs-only diff - skipping heavy jobs"
+                exit 0
+              fi
+            fi
+            set_all_full
+            emit
             echo "INFO: ${EVENT_NAME} event - running all jobs"
             exit 0
           fi
+
+          # Explicit PR full-run overrides (`ci:full` label or repo variable).
+          if [ "${HAS_CI_FULL:-}" = "true" ] || [ "${CI_PR_MODE:-}" = "full" ]; then
+            set_all_full
+            emit
+            echo "INFO: full PR override active - running all jobs"
+            exit 0
+          fi
+
+          if [ -z "${BASE_SHA}" ] \
+              || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            set_all_full
+            emit
+            echo "INFO: base SHA unavailable - failing closed to all jobs"
+            exit 0
+          fi
+
           changed="$(git diff --no-renames --name-only "${BASE_SHA}...HEAD")"
+          if [ -z "$changed" ]; then
+            set_all_full
+            emit
+            echo "INFO: empty diff - failing closed to all jobs"
+            exit 0
+          fi
+
           # No `grep -q` below: it exits on the first match, the writer gets
           # SIGPIPE, and under pipefail a found match reads as "no match".
           # `grep ... >/dev/null` consumes the whole stream.
@@ -100,38 +238,183 @@ jobs:
             fi
           }
           if release_only; then
-            emit false true false
-            echo "INFO: release-please version bump - skipping heavy jobs"
+            release=true
+            packaging_core=true
+            packaging_cli=true
+            emit
+            echo "INFO: release-please version bump - running pack-check only"
             exit 0
           fi
 
-          # README.md and packages/core/README.md are markdown but NOT
-          # skippable: apps/cli and packages/core pack them into published
-          # tarballs, so pack-check and code jobs must run.
-          skip='^docs/|^assets/|^\.vscode/|^\.cursor/|^\.windsurf|\.md$'
-          skip="$skip|^LICENSE$|^\.github/ISSUE_TEMPLATE/"
-          skip="$skip|^\.contributors\.jsonl$"
-          code_changed=false
-          if printf '%s\n' "$changed" | grep -xE '(packages/core/)?README\.md' >/dev/null \
-              || printf '%s\n' "$changed" \
-              | grep -vE "$skip" \
-              | grep . >/dev/null; then
-            code_changed=true
-          fi
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            case "$f" in
+              # Packaging-only markdown & license inputs (no full OS test matrix).
+              README.md)
+                packaging_cli=true
+                docs=true
+                ;;
+              packages/core/README.md)
+                packaging_core=true
+                docs=true
+                ;;
+              LICENSE)
+                packaging_core=true
+                packaging_cli=true
+                removable=true
+                removable_full=true
+                docs=true
+                ;;
 
-          web_paths='^(apps/web/|apps/api/|packages/core/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.nvmrc$|tsconfig.*\.json$|Justfile$|\.github/workflows/ci\.yml$)'
-          web_changed=false
-          if printf '%s\n' "$changed" | grep -E "$web_paths" >/dev/null; then
-            web_changed=true
-          fi
+              # API contract snapshot.
+              docs/api/contract.snapshot.json)
+                openapi=true
+                code=true
+                api=true
+                web=true
+                ;;
 
-          emit "$code_changed" false "$web_changed"
-          echo "INFO: code=${code_changed} web=${web_changed}"
+              # Strict docs/prose/editor metadata (repo-hygiene runs in static).
+              docs/*|assets/*|.vscode/*|.cursor/*|.windsurf|.windsurf/*|*.md|.github/ISSUE_TEMPLATE/*|.contributors.jsonl|projects/*|.project-harness/*)
+                docs=true
+                ;;
 
-  # Always runs (even on docs-only PRs) so markdown links, formatting, shell
-  # scripts, workflows, and lint are always validated.
-  lint:
-    name: lint
+              # Workspace core package (fans out to cli, api, web, container, packaging, removable).
+              packages/core/tests/*)
+                code=true
+                core=true
+                ;;
+              packages/core/*)
+                code=true
+                core=true
+                cli=true
+                api=true
+                web=true
+                api_image=true
+                packaging_core=true
+                packaging_cli=true
+                removable=true
+                ;;
+
+              # API app (fans out to web via type-only AppRouter devDependency & E2E).
+              apps/api/Dockerfile)
+                api_image=true
+                ;;
+              apps/api/tests/*)
+                code=true
+                api=true
+                ;;
+              apps/api/*)
+                code=true
+                api=true
+                web=true
+                api_image=true
+                removable=true
+                ;;
+
+              # CLI app (apps/cli/package.json is copied by apps/api/Dockerfile).
+              apps/cli/tests/*)
+                code=true
+                cli=true
+                ;;
+              apps/cli/package.json)
+                code=true
+                cli=true
+                api_image=true
+                packaging_cli=true
+                removable=true
+                ;;
+              apps/cli/*)
+                code=true
+                cli=true
+                packaging_cli=true
+                removable=true
+                ;;
+
+              # Web app (apps/web/package.json is copied by apps/api/Dockerfile).
+              apps/web/tests/*|apps/web/e2e/*)
+                code=true
+                web=true
+                ;;
+              apps/web/package.json)
+                code=true
+                web=true
+                api_image=true
+                removable=true
+                ;;
+              apps/web/*)
+                code=true
+                web=true
+                removable=true
+                ;;
+
+              # Container & smoke scripts.
+              scripts/publish-container.mjs|scripts/publish-container.d.mts|scripts/smoke-api.sh|.dockerignore|.github/workflows/publish-container.yml)
+                api_image=true
+                repo_slow=true
+                ;;
+
+              # Contract tooling scripts.
+              scripts/export-contract.mjs|scripts/check-contract-breaking.mjs)
+                openapi=true
+                code=true
+                api=true
+                repo_slow=true
+                ;;
+
+              # Removable check harness.
+              scripts/check-removable.sh)
+                removable=true
+                removable_full=true
+                repo_slow=true
+                ;;
+
+              # Boundary & typecheck rules affect all packages + removable checks.
+              .dependency-cruiser.cjs|.oxlintrc.json|scripts/typecheck.sh)
+                code=true
+                core=true
+                cli=true
+                api=true
+                web=true
+                removable=true
+                removable_full=true
+                repo_slow=true
+                ;;
+
+              # Root manifests, lockfiles, workspace/test/build configs & ci.yml fan out fully.
+              package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.nvmrc|.npmrc|tsconfig.json|tsconfig.base.json|vitest.config.ts|Justfile|.github/workflows/ci.yml)
+                set_all_full
+                ci_full=false
+                ;;
+
+              # Workflows & GitHub automation (no cross-OS matrix needed).
+              .github/workflows/*|.github/actionlint.yaml|.github/matchers/*|.github/scripts/*|.github/muse-audit-triage/*)
+                workflows=true
+                repo_slow=true
+                ;;
+
+              # Repo-level tests, scripts, press config, and tooling configs.
+              tests/*|scripts/*|press/*|.oxfmtrc.json|.editorconfig|.editorconfig-checker.json|cspell.json|lefthook.yml|.gitleaks.toml|.gitleaksignore|.gitmessage|commitlint*.config.*|.codecov.yml|.github/*|.coderabbit.yaml|.greptile/*|.oss-scanner/*|release-please-config.json|.release-please-manifest.json|.claude/*|.agents/*|.devcontainer/*|.flox/*|mise.toml|Makefile|llms.txt|.gitignore)
+                repo_slow=true
+                ;;
+
+              # Fail closed on any unrecognized path (e.g., a new workspace package).
+              *)
+                set_all_full
+                ci_full=false
+                ;;
+            esac
+          done <<< "$changed"
+
+          emit
+          echo "INFO: code=${code} core=${core} cli=${cli} api=${api} web=${web} api_image=${api_image} pack=(${packaging_core}/${packaging_cli}) removable=${removable} repo_slow=${repo_slow} openapi=${openapi} docs=${docs} workflows=${workflows}"
+
+  # Always runs at t=0 (even on docs-only PRs) so linting, typechecking,
+  # architecture boundaries, formatting, shell/workflow validation, spelling,
+  # docs links, commitlint, large-file guard, API contract diff, and
+  # repo-hygiene tests always execute on a single Ubuntu runner.
+  static:
+    name: static
     runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
@@ -140,6 +423,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Install pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -157,68 +441,161 @@ jobs:
         id: setup
         run: pnpm install --frozen-lockfile
       - name: Install shell lint tools and EditorConfig checker
+        id: tools
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
           just install-shell-tools
           just install-editorconfig-checker
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: Check shell scripts and workflows
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: just check-shell check-workflows
-      - name: Check EditorConfig
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: just check-editorconfig
-      - name: Check spelling
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: just check-spelling
-      - name: Check formatting
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: just format-check
-      - name: Lint
+          echo "::add-matcher::.github/matchers/gcc.json"
+      - name: Lint (oxlint)
+        id: oxlint
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: just lint
-      - name: Docs link check
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: just docs-check
-      - name: Run hook suite (all files)
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: pnpm exec lefthook run pre-commit --all-files
-
-  typecheck:
-    name: typecheck
-    runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Install pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 10.34.3
-          standalone: true
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: 'pnpm'
-      - name: Install just
-        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-      - name: Install dependencies
-        id: setup
-        run: pnpm install --frozen-lockfile
-      - name: Architecture boundaries (D-042)
+      - name: Architecture boundaries (depcruise)
+        id: boundaries
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: just check-boundaries
-      - name: Type check
+      - name: Type check (tsc)
+        id: typecheck
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: just typecheck
+      - name: Workflow lint (actionlint)
+        id: actionlint
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && steps.tools.outcome == 'success' }}
+        run: |
+          # Single quotes keep Go template variables literal for actionlint.
+          # shellcheck disable=SC2016
+          actionlint -format '{{range $err := .}}::error file={{$err.Filepath}},line={{$err.Line}},col={{$err.Column}},title=actionlint ({{$err.Kind}})::{{$err.Message}}{{println}}{{end}}'
+      - name: API contract breaking check
+        id: contract
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && github.event_name == 'pull_request' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ ! -f docs/api/contract.snapshot.json ] \
+              || [ -z "${BASE_SHA}" ] \
+              || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            echo "INFO: contract snapshot or base commit unavailable - skipping"
+            exit 0
+          fi
+          if ! git diff --no-renames --name-only "${BASE_SHA}...HEAD" -- docs/api/contract.snapshot.json | grep . >/dev/null; then
+            echo "INFO: docs/api/contract.snapshot.json unchanged - skipping"
+            exit 0
+          fi
+          if git cat-file -e "${BASE_SHA}:docs/api/contract.snapshot.json" 2>/dev/null; then
+            git show "${BASE_SHA}:docs/api/contract.snapshot.json" > "$RUNNER_TEMP/base-contract.snapshot.json"
+          else
+            # First PR to introduce the snapshot: nothing to diff against.
+            printf '%s\n' '{"schemaVersion":1,"version":"0.0.0","procedures":{}}' \
+              > "$RUNNER_TEMP/base-contract.snapshot.json"
+          fi
+          pnpm exec tsx scripts/check-contract-breaking.mjs \
+            "$RUNNER_TEMP/base-contract.snapshot.json" \
+            docs/api/contract.snapshot.json
+      - name: Repo hygiene tests
+        id: repo_hygiene
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          if [ -f tests/repo-hygiene.test.ts ]; then
+            pnpm exec vitest run tests/repo-hygiene.test.ts
+          fi
+      - name: Commitlint
+        id: commitlint
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && github.event_name != 'merge_group' }}
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          lint_commit() {
+            local sha="$1"
+            local author cfg="commitlint.config.mjs"
+            author="$(git show -s --format='%an <%ae>' "$sha")"
+            case "$author" in
+              *dependabot\[bot\]*) cfg="commitlint.dependabot.config.mjs" ;;
+            esac
+            git show -s --format=%B "$sha" | pnpm exec commitlint --config "${cfg}"
+          }
+          if [ "${EVENT_NAME}" = "pull_request" ]; then
+            cfg="commitlint.config.mjs"
+            if [ "${PR_AUTHOR}" = "dependabot[bot]" ]; then
+              cfg="commitlint.dependabot.config.mjs"
+            fi
+            if [ -z "${BASE_SHA}" ] \
+                || [ "${BASE_SHA}" = "0000000000000000000000000000000000000000" ] \
+                || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+              git log -1 --pretty=%B "${HEAD_SHA}" | pnpm exec commitlint --config "${cfg}"
+              exit 0
+            fi
+            count="$(git rev-list --count "${BASE_SHA}..${HEAD_SHA}")"
+            if [ "${count}" -eq 0 ]; then
+              echo "INFO: no commits in range ${BASE_SHA}..${HEAD_SHA} - skipping"
+              exit 0
+            fi
+            pnpm exec commitlint --from "${BASE_SHA}" --to "${HEAD_SHA}" --config "${cfg}"
+            exit 0
+          fi
+          # On push to main, apply the dependabot config per commit so merged
+          # dependabot PRs with >200-char release-notes URLs do not fail main.
+          if [ -z "${BASE_SHA}" ] \
+              || [ "${BASE_SHA}" = "0000000000000000000000000000000000000000" ] \
+              || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            lint_commit "${HEAD_SHA}"
+            exit 0
+          fi
+          commits="$(git rev-list --no-merges "${BASE_SHA}..${HEAD_SHA}")"
+          if [ -z "${commits}" ]; then
+            echo "INFO: no non-merge commits in range ${BASE_SHA}..${HEAD_SHA} - skipping"
+            exit 0
+          fi
+          while IFS= read -r sha; do
+            [ -n "$sha" ] || continue
+            lint_commit "$sha"
+          done <<< "${commits}"
+      - name: Fast hygiene checks (parallel, zero-interleaving)
+        id: hygiene_parallel
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && steps.tools.outcome == 'success' }}
+        env:
+          BASE_SHA: >-
+            ${{
+              github.event.pull_request.base.sha ||
+              github.event.merge_group.base_sha ||
+              github.event.before
+            }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+        run: |
+          bash scripts/ci-run-parallel.sh "$RUNNER_TEMP/ci-results" -- \
+            "oxfmt|just format-check|just format-check" \
+            "shellcheck|just check-shell|bash scripts/check-shell.sh" \
+            "editorconfig|just check-editorconfig|just check-editorconfig" \
+            "cspell|just check-spelling|just check-spelling" \
+            "docs-check|just docs-check|just docs-check" \
+            "large-files|bash scripts/check-large-files.sh|bash scripts/check-large-files.sh"
+      - name: Write job summary
+        if: ${{ !cancelled() }}
+        env:
+          JOB_LABEL: static
+          STEPS_JSON: ${{ toJSON(steps) }}
+          RESULTS_DIR: ${{ runner.temp }}/ci-results
+          STEP_MAP: |
+            oxlint|Lint (oxlint)|just lint|
+            boundaries|Architecture boundaries (depcruise)|just check-boundaries|
+            typecheck|Type check (tsc)|just typecheck|
+            actionlint|Workflow lint (actionlint)|just check-workflows|tools install failed
+            contract|API contract breaking check|just export-contract|not a PR or snapshot unchanged
+            repo_hygiene|Repo hygiene tests|pnpm exec vitest run tests/repo-hygiene.test.ts|
+            commitlint|Commitlint|just verify-commits|merge_group
+        run: node scripts/ci-step-summary.mjs --job static
 
+  # Surface-aware cross-OS test matrix. `changes` emits `test_matrix` dynamically
+  # so repo-only PRs (or repos with `vars.CI_PR_OS_MATRIX=linux-only`) never boot
+  # macOS/Windows/Node-26 runners. `ubuntu / 24.x` runs full code coverage (95/95/90/95
+  # + Codecov OIDC) and `--project repo`; secondary OS cells run affected code
+  # projects ONLY (zero `--project repo` repeats).
   test:
     name: test (${{ matrix.os }} / node-${{ matrix.node-version }})
     runs-on: >-
@@ -229,19 +606,16 @@ jobs:
         matrix.os
       }}
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: >-
+      needs.changes.outputs.code == 'true' ||
+      needs.changes.outputs.repo_slow == 'true'
     timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
     strategy:
       fail-fast: false
-      matrix:
-        os: [ubuntu, macos, windows]
-        node-version: ['24.x']
-        include:
-          - os: ubuntu
-            node-version: '26.x'
+      matrix: ${{ fromJson(needs.changes.outputs.test_matrix) }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -261,18 +635,89 @@ jobs:
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Build
+      - name: Build (workspace)
+        if: >-
+          matrix.os == 'ubuntu' && matrix.node-version == '24.x' &&
+          needs.changes.outputs.code == 'true'
         run: just build
-      - name: Test with coverage
-        if: matrix.os == 'ubuntu' && matrix.node-version == '24.x'
+      - name: Build (affected apps)
+        if: >-
+          !(matrix.os == 'ubuntu' && matrix.node-version == '24.x') &&
+          needs.changes.outputs.code == 'true'
+        shell: bash
+        env:
+          TEST_PROJECTS: ${{ needs.changes.outputs.test_projects }}
+        run: |
+          set -euo pipefail
+          filters=()
+          for p in ${TEST_PROJECTS}; do
+            case "$p" in
+              cli|api|web)
+                if [ -f "apps/${p}/package.json" ]; then
+                  filters+=(--filter "./apps/${p}")
+                fi
+                ;;
+            esac
+          done
+          if [ "${#filters[@]}" -eq 0 ]; then
+            echo "INFO: no affected apps to build"
+            exit 0
+          fi
+          pnpm "${filters[@]}" build
+      - name: Test with coverage (full workspace)
+        if: >-
+          matrix.os == 'ubuntu' && matrix.node-version == '24.x' &&
+          needs.changes.outputs.code == 'true' &&
+          (needs.changes.outputs.repo_slow == 'true' || needs.changes.outputs.ci_full == 'true')
         run: just coverage
-      - name: Test
-        if: ${{ !(matrix.os == 'ubuntu' && matrix.node-version == '24.x') }}
-        run: just test
+      - name: Test with coverage (code projects)
+        if: >-
+          matrix.os == 'ubuntu' && matrix.node-version == '24.x' &&
+          needs.changes.outputs.code == 'true' &&
+          needs.changes.outputs.repo_slow != 'true' &&
+          needs.changes.outputs.ci_full != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=()
+          [ -f packages/core/vitest.config.ts ] && args+=(--project core)
+          [ -f apps/cli/vitest.config.ts ] && args+=(--project cli)
+          [ -f apps/api/vitest.config.ts ] && args+=(--project api)
+          [ -f apps/web/vitest.config.ts ] && args+=(--project web)
+          pnpm exec vitest run --coverage "${args[@]}"
+      - name: Test (repo suite only)
+        if: >-
+          matrix.os == 'ubuntu' && matrix.node-version == '24.x' &&
+          needs.changes.outputs.code != 'true' &&
+          needs.changes.outputs.repo_slow == 'true'
+        run: pnpm exec vitest run --project repo
+      - name: Test (affected code projects)
+        if: >-
+          !(matrix.os == 'ubuntu' && matrix.node-version == '24.x') &&
+          needs.changes.outputs.code == 'true'
+        shell: bash
+        env:
+          TEST_PROJECTS: ${{ needs.changes.outputs.test_projects }}
+        run: |
+          set -euo pipefail
+          args=()
+          for p in ${TEST_PROJECTS}; do
+            case "$p" in
+              core) [ -f packages/core/vitest.config.ts ] && args+=(--project core) ;;
+              cli|api|web) [ -f "apps/${p}/vitest.config.ts" ] && args+=(--project "$p") ;;
+            esac
+          done
+          if [ "${#args[@]}" -eq 0 ]; then
+            echo "INFO: no matching code test projects present - skipping"
+            exit 0
+          fi
+          pnpm exec vitest run "${args[@]}"
       - name: Upload coverage to Codecov
         # Only the ubuntu / Node 24.x matrix cell collects/uploads coverage.
         # use_oidc: tokenless upload (public repo). Requires `id-token: write`.
-        if: matrix.os == 'ubuntu' && matrix.node-version == '24.x'
+        if: >-
+          matrix.os == 'ubuntu' && matrix.node-version == '24.x' &&
+          needs.changes.outputs.code == 'true'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           use_oidc: true
@@ -285,7 +730,8 @@ jobs:
     runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
     needs: changes
     if: >-
-      needs.changes.outputs.code == 'true' ||
+      needs.changes.outputs.packaging_core == 'true' ||
+      needs.changes.outputs.packaging_cli == 'true' ||
       needs.changes.outputs.release == 'true'
     timeout-minutes: 10
     permissions:
@@ -308,18 +754,49 @@ jobs:
       - name: Install just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
       - name: Install dependencies
+        id: setup
         run: pnpm install --frozen-lockfile
-      - name: Build
-        run: just build
-      - name: Packaging validation and smoke test (just pack-check)
-        run: just pack-check
+      - name: Core packaging validation (just pack-check-core)
+        id: pack_core
+        if: >-
+          ${{
+            !cancelled() &&
+            steps.setup.outcome == 'success' &&
+            (needs.changes.outputs.packaging_core == 'true' ||
+             needs.changes.outputs.release == 'true')
+          }}
+        run: just pack-check-core
+      - name: CLI packaging validation (just pack-check-cli)
+        id: pack_cli
+        if: >-
+          ${{
+            !cancelled() &&
+            steps.setup.outcome == 'success' &&
+            (needs.changes.outputs.packaging_cli == 'true' ||
+             needs.changes.outputs.release == 'true')
+          }}
+        run: |
+          if [ -f apps/cli/package.json ]; then
+            just pack-check-cli
+          else
+            echo "INFO: apps/cli not present - skipping pack-check-cli"
+          fi
+      - name: Write job summary
+        if: ${{ !cancelled() }}
+        env:
+          JOB_LABEL: pack-check
+          STEPS_JSON: ${{ toJSON(steps) }}
+          STEP_MAP: |
+            pack_core|Core library pack-check|just pack-check-core|no core packaging changes
+            pack_cli|CLI pack-check|just pack-check-cli|no CLI packaging changes
+        run: node scripts/ci-step-summary.mjs --job pack-check
 
   # Proves apps can be deleted and the core + root tooling still pass (D-040/D-042).
   check-removable:
     name: check-removable
     runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.removable == 'true'
     timeout-minutes: 10
     permissions:
       contents: read
@@ -344,25 +821,94 @@ jobs:
         id: setup
         run: pnpm install --frozen-lockfile
       - name: Removable app check (apps/cli)
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: just check-removable cli
+        id: removable_cli
+        if: >-
+          ${{
+            !cancelled() &&
+            steps.setup.outcome == 'success' &&
+            (needs.changes.outputs.ci_full == 'true' ||
+             needs.changes.outputs.removable_full == 'true' ||
+             needs.changes.outputs.core == 'true' ||
+             needs.changes.outputs.cli == 'true' ||
+             (needs.changes.outputs.api != 'true' && needs.changes.outputs.web != 'true'))
+          }}
+        run: |
+          if [ -d apps/cli ]; then
+            just check-removable cli
+          fi
       - name: Removable app check (apps/api + apps/web)
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: just check-removable api web
+        id: removable_api_web
+        if: >-
+          ${{
+            !cancelled() &&
+            steps.setup.outcome == 'success' &&
+            (needs.changes.outputs.ci_full == 'true' ||
+             needs.changes.outputs.removable_full == 'true' ||
+             needs.changes.outputs.core == 'true' ||
+             needs.changes.outputs.api == 'true' ||
+             (needs.changes.outputs.cli != 'true' && needs.changes.outputs.web != 'true'))
+          }}
+        run: |
+          if [ -d apps/api ] && [ -d apps/web ]; then
+            just check-removable api web
+          elif [ -d apps/api ]; then
+            just check-removable api
+          fi
       - name: Removable app check (apps/web)
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: just check-removable web
+        id: removable_web
+        if: >-
+          ${{
+            !cancelled() &&
+            steps.setup.outcome == 'success' &&
+            (needs.changes.outputs.ci_full == 'true' ||
+             needs.changes.outputs.removable_full == 'true' ||
+             needs.changes.outputs.core == 'true' ||
+             needs.changes.outputs.web == 'true' ||
+             (needs.changes.outputs.cli != 'true' && needs.changes.outputs.api != 'true'))
+          }}
+        run: |
+          if [ -d apps/web ]; then
+            just check-removable web
+          fi
       - name: Removable app check (all apps — standalone core library)
+        id: removable_all
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: just check-removable cli api web
+        run: |
+          set -euo pipefail
+          apps=()
+          for app in cli api web; do
+            [ -d "apps/${app}" ] && apps+=("${app}")
+          done
+          if [ "${#apps[@]}" -gt 0 ]; then
+            just check-removable "${apps[@]}"
+          else
+            pnpm exec tsc --noEmit -p packages/core/tsconfig.json
+            pnpm exec vitest run --project core
+            pnpm exec depcruise packages --config .dependency-cruiser.cjs --output-type err-long
+            just pack-check-core
+          fi
+      - name: Write job summary
+        if: ${{ !cancelled() }}
+        env:
+          JOB_LABEL: check-removable
+          STEPS_JSON: ${{ toJSON(steps) }}
+          STEP_MAP: |
+            removable_cli|Remove apps/cli|just check-removable cli|cli unaffected
+            removable_api_web|Remove apps/api + apps/web|just check-removable api web|api unaffected
+            removable_web|Remove apps/web|just check-removable web|web unaffected
+            removable_all|Remove all apps (standalone core)|just check-removable cli api web|
+        run: node scripts/ci-step-summary.mjs --job check-removable
 
-  # API container (D-050): build the image, smoke-test it, check graceful SIGTERM stop.
+  # API container (D-050): single consolidated PR/merge_group container check
+  # (absorbs publish-container.yml:container-check). Uses Buildx + GHA layer
+  # cache, runs publish-container.mjs check (OCI labels, non-root /healthz),
+  # full 6-endpoint smoke-api.sh, and graceful SIGTERM exit-0 verification.
   api-image:
     name: api-image
     runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
     needs: changes
-    if: needs.changes.outputs.code == 'true'
-    timeout-minutes: 10
+    if: needs.changes.outputs.api_image == 'true'
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -370,13 +916,49 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Build the API image
-        run: docker build -f apps/api/Dockerfile -t ts-launch-blueprint-api .
+      - name: Check whether apps/api exists and has Dockerfile
+        id: api-check
+        run: |
+          set -euo pipefail
+          if [ ! -f apps/api/package.json ]; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "INFO: apps/api/package.json not present - skipping api-image"
+          elif [ ! -f apps/api/Dockerfile ]; then
+            echo "::error::apps/api/package.json exists but apps/api/Dockerfile is missing"
+            exit 1
+          else
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Set up Node.js
+        if: steps.api-check.outputs.exists == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Set up Docker Buildx
+        if: steps.api-check.outputs.exists == 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Expose GitHub Actions runtime for Buildx GHA cache
+        if: steps.api-check.outputs.exists == 'true'
+        uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
+      - name: Build and verify container (publish-container check)
+        id: build
+        if: steps.api-check.outputs.exists == 'true'
+        run: |
+          set -euo pipefail
+          node scripts/publish-container.mjs check
+          repo_lower="$(printf '%s' "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          version="$(node -p "require('./package.json').version")"
+          echo "image=ghcr.io/${repo_lower}:${version}" >> "$GITHUB_OUTPUT"
       - name: Run the image
-        run: docker run -d --name api -p 8080:8080 ts-launch-blueprint-api
+        if: steps.api-check.outputs.exists == 'true'
+        env:
+          IMAGE_REF: ${{ steps.build.outputs.image }}
+        run: docker run -d --name api -p 8080:8080 "${IMAGE_REF}"
       - name: Smoke-test the running container
+        if: steps.api-check.outputs.exists == 'true'
         run: sh scripts/smoke-api.sh http://localhost:8080 10
       - name: Stop gracefully (SIGTERM) and check exit code 0
+        if: steps.api-check.outputs.exists == 'true'
         run: |
           docker stop api
           docker logs api
@@ -384,7 +966,7 @@ jobs:
           echo "exit code: ${code}"
           test "${code}" = "0"
       - name: Remove the container
-        if: always()
+        if: always() && steps.api-check.outputs.exists == 'true'
         run: docker rm -f api || true
 
   # ADVISORY, NON-GATING Bun dev/test lane (D-036).
@@ -420,10 +1002,29 @@ jobs:
           bun-version: 1.3.14
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Build (Node)
-        run: just build
-      - name: Test under Bun (non-e2e tiers)
-        run: bun run vitest run --exclude tests/e2e.test.ts
+      - name: Build web bundle (if affected)
+        if: needs.changes.outputs.web == 'true'
+        run: |
+          if [ -f apps/web/package.json ]; then
+            pnpm --filter ./apps/web build
+          fi
+      - name: Test under Bun (affected non-e2e tiers)
+        env:
+          TEST_PROJECTS: ${{ needs.changes.outputs.test_projects }}
+        run: |
+          set -euo pipefail
+          args=()
+          for p in ${TEST_PROJECTS}; do
+            case "$p" in
+              core) [ -f packages/core/vitest.config.ts ] && args+=(--project core) ;;
+              cli|api|web) [ -f "apps/${p}/vitest.config.ts" ] && args+=(--project "$p") ;;
+            esac
+          done
+          if [ "${#args[@]}" -eq 0 ]; then
+            echo "INFO: no affected code test projects present - skipping"
+            exit 0
+          fi
+          bun run vitest run --exclude tests/e2e.test.ts "${args[@]}"
 
   # Playwright Chromium browser E2E for apps/web against built apps/api (Q6.A).
   # Step-guarded on apps/web/package.json existence so trimmed/pressed repos
@@ -499,16 +1100,16 @@ jobs:
           path: apps/web/playwright-report/
           retention-days: 7
 
-  # Single required status gate: skipped jobs count as success; failure or
-  # cancellation fails the gate.
+  # Single required status gate on ubuntu-slim (0.333x): skipped jobs count as
+  # success; failure or cancellation fails the gate. Writes top-level workflow
+  # scoreboard to $GITHUB_STEP_SUMMARY.
   ci-ok:
     name: ci-ok
-    runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
+    runs-on: ${{ vars.RUNNER_SLIM || 'ubuntu-slim' }}
     timeout-minutes: 5
     needs:
       - changes
-      - lint
-      - typecheck
+      - static
       - test
       - pack-check
       - check-removable
@@ -521,9 +1122,31 @@ jobs:
       - name: Check aggregate result
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          PLAN_JSON: ${{ toJSON(needs.changes.outputs) }}
         run: |
           set -euo pipefail
           echo "job results: ${RESULTS}"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && command -v jq >/dev/null 2>&1; then
+            plan_json="${PLAN_JSON:-}"
+            [ -n "$plan_json" ] || plan_json='{}'
+            needs_json="${NEEDS_JSON:-}"
+            [ -n "$needs_json" ] || needs_json='{}'
+            {
+              echo "### CI Summary (\`ci-ok\`)"
+              echo ""
+              active="$(jq -r 'to_entries | map(select(.key != "test_matrix" and .key != "test_projects" and .value == "true") | "`" + .key + "`") | join(", ")' <<< "$plan_json")"
+              if [ -n "$active" ]; then
+                echo "**Active surfaces:** ${active}"
+              else
+                echo "**Active surfaces:** none (docs-only fast path)"
+              fi
+              echo ""
+              echo "| Job | Result |"
+              echo "| :--- | :--- |"
+              jq -r 'to_entries[] | "| `\(.key)` | \(if .value.result == "success" then "✅ success" elif .value.result == "skipped" then "⏭️ skipped" else "❌ " + .value.result end) |"' <<< "$needs_json"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
           for r in ${RESULTS}; do
             if [ "$r" = "failure" ] || [ "$r" = "cancelled" ]; then
               echo "FAIL: at least one required job did not succeed" >&2

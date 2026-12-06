@@ -17,22 +17,27 @@ in [§2](#2-checks--configuration).
 
 ### CI / quality gates (recommended: keep all)
 
-- [ ] **Core CI** (`lint`, `typecheck`, `check-boundaries`, 4-cell cross-OS
-      `test` + coverage, `pack-check`, `check-removable`, `api-image`,
-      `web-e2e`, advisory `bun-lane`, `ci-ok`) — _Default: on._ Files:
-      `.github/workflows/ci.yml` (plus `.github/workflows/api-contract.yml` if
-      keeping `apps/api`). Keeping this is the core value of the template.
+- [ ] **Core CI** (`changes`, `static` [oxlint, depcruise, typecheck,
+      actionlint, API contract breaking diff, commitlint, large-file guard,
+      repo-hygiene, oxfmt, shellcheck, editorconfig, cspell, docs-check],
+      4-cell cross-OS `test` + coverage, `pack-check`, `check-removable`,
+      `api-image`, `web-e2e`, advisory `bun-lane`, `ci-ok`) — _Default: on._
+      File: `.github/workflows/ci.yml`. Keeping this is the core value of the
+      template.
 - [ ] **Pre-commit / pre-push hooks** (lefthook: `oxfmt`, `oxlint`,
       `depcruise`, `shellcheck`, `actionlint`, `editorconfig-checker`, `cspell`,
       `pnpm-lock-check`, `check-large-files`, `gitleaks`, `tsc --noEmit`,
       `commitlint`, `press-verify`) — _Default: on._ File: `lefthook.yml`. Remove
       the file to disable local hooks.
-- [ ] **Conventional Commits enforcement** (`commitlint`) — _Default: on._
-      Files: `.github/workflows/commitlint.yml`, `commitlint.config.mjs`,
-      `commitlint.dependabot.config.mjs`. Note: `release-please` depends on
-      Conventional Commits; dropping this weakens automated release notes.
-- [ ] **Large-file guard** (1 MB ceiling outside `docs/assets/`) — _Default: on._
-      File: `.github/workflows/large-file-guard.yml`.
+- [ ] **Conventional Commits enforcement** (`commitlint`) — _Default: on
+      (runs inside `ci.yml:static` and local `commit-msg` hook)._ Files:
+      `commitlint.config.mjs`, `commitlint.dependabot.config.mjs` (if disabling,
+      also remove the `Commitlint` step from `.github/workflows/ci.yml`). Note:
+      `release-please` depends on Conventional Commits; dropping this weakens
+      automated release notes.
+- [ ] **Large-file guard** (1 MB ceiling outside `docs/assets/`) — _Default: on
+      (runs inside `ci.yml:static` via `scripts/check-large-files.sh`; if
+      disabling, remove the `large-files` entry from `.github/workflows/ci.yml`)._
 - [ ] **Difftree PR comments** — _Default: on._ File:
       `.github/workflows/difftree-pr-comment.yml` (retained verbatim via
       `keep_names` in `press/press-rules.toml`).
@@ -183,12 +188,12 @@ scripts/setup-github-environments.sh <owner>/<repo>
 Under **Settings**:
 
 - [ ] **Branch protection** on `main`: require status checks anchored on the
-      aggregate gates — `ci-ok` (all of `ci.yml`), `press-verify` (the rebrand
-      drift guard), and `commitlint (humans)`. Avoid listing individual `ci.yml`
-      jobs (`lint`, `typecheck`, `check-boundaries`, OS test matrix, `pack-check`,
-      `web-e2e`): `ci-ok` subsumes them and its `needs:` list is versioned
-      in-repo, so job renames never desync settings. Full command in
-      [§3.6](#36-branch-protection).
+      aggregate gates — `ci-ok` (all of `ci.yml`, including `commitlint`,
+      large-file guard, and API contract checks) and `press-verify` (the
+      rebrand drift guard). Avoid listing individual `ci.yml` jobs (`static`,
+      OS test matrix, `pack-check`, `web-e2e`): `ci-ok` subsumes them and its
+      `needs:` list is versioned in-repo, so job renames never desync settings.
+      Full command in [§3.6](#36-branch-protection).
 - [ ] **Actions → General → Workflow permissions**: enable **"Allow GitHub
       Actions to create and approve pull requests"** (`release-please` and
       Dependabot open PRs).
@@ -284,7 +289,7 @@ secret you need (`gh secret set NAME -R <owner>/<repo>`):
 ### 3.6 Branch protection
 
 - [ ] **Protect `main`** · _repo setting_ — require aggregate status checks
-      (`ci-ok`, `press-verify`, `commitlint (humans)`):
+      (`ci-ok`, `press-verify`):
   - Check: `gh api /repos/<owner>/<repo>/branches/main/protection --jq '.required_pull_request_reviews, .required_status_checks.contexts' 2>/dev/null || echo "unprotected"`
   - Set:
 
@@ -295,8 +300,7 @@ secret you need (`gh secret set NAME -R <owner>/<repo>`):
         "strict": false,
         "contexts": [
           "ci-ok",
-          "press-verify",
-          "commitlint (humans)"
+          "press-verify"
         ]
       },
       "enforce_admins": false,
@@ -309,8 +313,8 @@ secret you need (`gh secret set NAME -R <owner>/<repo>`):
     ```
 
   - Also enable **Require conversation resolution before merging** when using
-    review bots or team reviews. (`api-contract` and `bootstrap-acceptance` are
-    path-filtered, so do not list them as unconditional required checks.)
+    review bots or team reviews. (`bootstrap-acceptance` is path-filtered, so
+    do not list it as an unconditional required check.)
 
 ### 3.7 External services (UI / no `gh` check)
 

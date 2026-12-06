@@ -505,14 +505,14 @@ export async function smokeTest(imageId, version, options = {}) {
 }
 
 export async function build(repository, version, revision, options = {}) {
-  const { run = defaultRun, smoke = smokeTest } = options;
+  const { run = defaultRun, smoke = smokeTest, env = process.env } = options;
   const image = `ghcr.io/${repository}:${version}`;
   console.log(`Building and testing ${image}`);
   const directory = mkdtempSync(join(tmpdir(), 'ghcr-build-'));
   let configDigest;
   try {
     const metadata = join(directory, 'metadata.json');
-    run('docker', [
+    const buildxArgs = [
       'buildx',
       'build',
       '--file',
@@ -529,10 +529,17 @@ export async function build(repository, version, revision, options = {}) {
       `org.opencontainers.image.version=${version}`,
       '--label',
       `org.opencontainers.image.revision=${revision}`,
-      '--tag',
-      image,
-      '.',
-    ]);
+    ];
+    if (env.ACTIONS_CACHE_URL && env.ACTIONS_RUNTIME_TOKEN) {
+      buildxArgs.push(
+        '--cache-from',
+        'type=gha,scope=api-image',
+        '--cache-to',
+        'type=gha,mode=max,scope=api-image,ignore-error=true'
+      );
+    }
+    buildxArgs.push('--tag', image, '.');
+    run('docker', buildxArgs);
     const response = JSON.parse(readFileSync(metadata, 'utf8'));
     configDigest = response['containerimage.config.digest'];
     if (configDigest === undefined || configDigest === null) {

@@ -102,6 +102,7 @@ export declare function build(
       version: string,
       opts?: { run?: RunFn; sleepMs?: number; timeoutMs?: number }
     ) => Promise<void>;
+    env?: NodeJS.ProcessEnv;
   }
 ): Promise<BuiltImage>;
 export declare function pullTest(

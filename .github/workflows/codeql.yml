@@ -35,7 +35,8 @@ concurrency:
 jobs:
   repository-visibility:
     name: Inspect repository visibility
-    runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
+    if: ${{ github.event_name == 'schedule' || github.event.repository.visibility == 'public' }}
+    runs-on: ${{ vars.RUNNER_SLIM || 'ubuntu-slim' }}
     timeout-minutes: 5
     permissions:
       contents: read

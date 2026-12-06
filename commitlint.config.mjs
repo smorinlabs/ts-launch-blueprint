@@ -6,7 +6,7 @@
 // Dependabot PRs use a separate, laxer config
 // (commitlint.dependabot.config.mjs) because dependabot embeds full
 // release-notes / comparison URLs in its body that frequently exceed 200
-// chars. See .github/workflows/commitlint.yml for the per-author split.
+// chars. See .github/workflows/ci.yml for the per-author split.
 //
 // .gitmessage carries the IDENTICAL type-enum list; tests/repo-hygiene.test.ts
 // enforces exact equality.

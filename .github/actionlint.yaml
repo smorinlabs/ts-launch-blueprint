@@ -29,6 +29,9 @@ config-variables:
   - MUSE_CI_ENABLED
   # Opt-in toggle for publishing packages/core in publish.yml (Q14.A / ADR 0017).
   - PUBLISH_CORE
+  - RUNNER_SLIM
   - RUNNER_UBUNTU
   - RUNNER_MACOS
   - RUNNER_WINDOWS
+  - CI_PR_MODE
+  - CI_PR_OS_MATRIX

@@ -279,7 +279,8 @@ test-bun:
 
 # Run Playwright Chromium E2E tests against built apps/api and apps/web
 [group('test')]
-@test-web-e2e: build
+@test-web-e2e: _guard
+    pnpm --filter @ts-launch-blueprint/api --filter @ts-launch-blueprint/web build
     pnpm --filter @ts-launch-blueprint/web test:e2e
 
 # Open the local HTML coverage report (macOS: open / Linux: xdg-open)
