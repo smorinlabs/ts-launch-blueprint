@@ -1227,47 +1227,6 @@ jobs:
           path: apps/web/playwright-report/
           retention-days: 7
 
-  # Temporary benchmark job: compare Windows corepack vs cached standalone pnpm (removed before merge).
-  bench-windows-corepack:
-    name: bench-windows-corepack
-    runs-on: ${{ vars.RUNNER_WINDOWS || 'windows-latest' }}
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Set up Node.js 24.x
-        uses: actions/setup-node@v7
-        with:
-          node-version: '24.x'
-      - name: Enable Corepack and activate pnpm 10.34.3
-        shell: bash
-        run: |
-          set -euo pipefail
-          corepack enable pnpm
-          corepack prepare pnpm@10.34.3 --activate
-          pnpm --version
-      - name: Resolve pnpm store path
-        id: pnpm_store
-        shell: bash
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - name: Cache pnpm store
-        uses: actions/cache@v6
-        with:
-          path: ${{ steps.pnpm_store.outputs.path }}
-          key: bench-corepack-win-${{ hashFiles('pnpm-lock.yaml') }}
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Build apps
-        run: pnpm --filter ./packages/core --filter ./apps/cli --filter ./apps/api --filter ./apps/web build
-      - name: Test code projects
-        run: pnpm exec vitest run --project core --project cli --project api --project web
-
   # Single required status gate on ubuntu-slim (0.333x): skipped jobs count as
   # success; failure or cancellation fails the gate. Writes top-level workflow
   # scoreboard to $GITHUB_STEP_SUMMARY.
@@ -1284,7 +1243,6 @@ jobs:
       - api-image
       - bun-lane
       - web-e2e
-      - bench-windows-corepack
     if: always()
     permissions: {}
     steps:
