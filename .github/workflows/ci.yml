@@ -425,11 +425,32 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Restore cached pnpm 10.34.3
+        id: pnpm_cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/pnpm-bin
+          key: pnpm-bin-v2-${{ runner.os }}-${{ runner.arch }}-10.34.3
       - name: Install pnpm
+        if: steps.pnpm_cache.outputs.cache-hit != 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.34.3
           standalone: true
+          dest: ~/setup-pnpm
+      - name: Extract standalone pnpm binary
+        if: steps.pnpm_cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash scripts/ci-activate-pnpm.sh extract 10.34.3
+      - name: Save cached pnpm 10.34.3
+        if: steps.pnpm_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/pnpm-bin
+          key: pnpm-bin-v2-${{ runner.os }}-${{ runner.arch }}-10.34.3
+      - name: Activate cached pnpm
+        shell: bash
+        run: bash scripts/ci-activate-pnpm.sh activate
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
@@ -621,11 +642,32 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Restore cached pnpm 10.34.3
+        id: pnpm_cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/pnpm-bin
+          key: pnpm-bin-v2-${{ runner.os }}-${{ runner.arch }}-10.34.3
       - name: Install pnpm
+        if: steps.pnpm_cache.outputs.cache-hit != 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.34.3
           standalone: true
+          dest: ~/setup-pnpm
+      - name: Extract standalone pnpm binary
+        if: steps.pnpm_cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash scripts/ci-activate-pnpm.sh extract 10.34.3
+      - name: Save cached pnpm 10.34.3
+        if: steps.pnpm_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/pnpm-bin
+          key: pnpm-bin-v2-${{ runner.os }}-${{ runner.arch }}-10.34.3
+      - name: Activate cached pnpm
+        shell: bash
+        run: bash scripts/ci-activate-pnpm.sh activate
       - name: Set up Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v7
         with:
@@ -741,11 +783,32 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Restore cached pnpm 10.34.3
+        id: pnpm_cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/pnpm-bin
+          key: pnpm-bin-v2-${{ runner.os }}-${{ runner.arch }}-10.34.3
       - name: Install pnpm
+        if: steps.pnpm_cache.outputs.cache-hit != 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.34.3
           standalone: true
+          dest: ~/setup-pnpm
+      - name: Extract standalone pnpm binary
+        if: steps.pnpm_cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash scripts/ci-activate-pnpm.sh extract 10.34.3
+      - name: Save cached pnpm 10.34.3
+        if: steps.pnpm_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/pnpm-bin
+          key: pnpm-bin-v2-${{ runner.os }}-${{ runner.arch }}-10.34.3
+      - name: Activate cached pnpm
+        shell: bash
+        run: bash scripts/ci-activate-pnpm.sh activate
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
@@ -805,11 +868,32 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Restore cached pnpm 10.34.3
+        id: pnpm_cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/pnpm-bin
+          key: pnpm-bin-v2-${{ runner.os }}-${{ runner.arch }}-10.34.3
       - name: Install pnpm
+        if: steps.pnpm_cache.outputs.cache-hit != 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.34.3
           standalone: true
+          dest: ~/setup-pnpm
+      - name: Extract standalone pnpm binary
+        if: steps.pnpm_cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash scripts/ci-activate-pnpm.sh extract 10.34.3
+      - name: Save cached pnpm 10.34.3
+        if: steps.pnpm_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/pnpm-bin
+          key: pnpm-bin-v2-${{ runner.os }}-${{ runner.arch }}-10.34.3
+      - name: Activate cached pnpm
+        shell: bash
+        run: bash scripts/ci-activate-pnpm.sh activate
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
@@ -984,11 +1068,32 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Restore cached pnpm 10.34.3
+        id: pnpm_cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/pnpm-bin
+          key: pnpm-bin-v2-${{ runner.os }}-${{ runner.arch }}-10.34.3
       - name: Install pnpm
+        if: steps.pnpm_cache.outputs.cache-hit != 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.34.3
           standalone: true
+          dest: ~/setup-pnpm
+      - name: Extract standalone pnpm binary
+        if: steps.pnpm_cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash scripts/ci-activate-pnpm.sh extract 10.34.3
+      - name: Save cached pnpm 10.34.3
+        if: steps.pnpm_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/pnpm-bin
+          key: pnpm-bin-v2-${{ runner.os }}-${{ runner.arch }}-10.34.3
+      - name: Activate cached pnpm
+        shell: bash
+        run: bash scripts/ci-activate-pnpm.sh activate
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
@@ -1051,12 +1156,34 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
             echo "INFO: apps/web/package.json not present - skipping web-e2e"
           fi
-      - name: Install pnpm
+      - name: Restore cached pnpm 10.34.3
+        id: pnpm_cache
         if: steps.web-check.outputs.exists == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/pnpm-bin
+          key: pnpm-bin-v2-${{ runner.os }}-${{ runner.arch }}-10.34.3
+      - name: Install pnpm
+        if: steps.web-check.outputs.exists == 'true' && steps.pnpm_cache.outputs.cache-hit != 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.34.3
           standalone: true
+          dest: ~/setup-pnpm
+      - name: Extract standalone pnpm binary
+        if: steps.web-check.outputs.exists == 'true' && steps.pnpm_cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash scripts/ci-activate-pnpm.sh extract 10.34.3
+      - name: Save cached pnpm 10.34.3
+        if: steps.web-check.outputs.exists == 'true' && steps.pnpm_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/pnpm-bin
+          key: pnpm-bin-v2-${{ runner.os }}-${{ runner.arch }}-10.34.3
+      - name: Activate cached pnpm
+        if: steps.web-check.outputs.exists == 'true'
+        shell: bash
+        run: bash scripts/ci-activate-pnpm.sh activate
       - name: Set up Node.js
         if: steps.web-check.outputs.exists == 'true'
         uses: actions/setup-node@v7
