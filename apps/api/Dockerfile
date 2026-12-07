@@ -3,7 +3,7 @@
 #   docker build -f apps/api/Dockerfile -t ts-launch-blueprint-api .
 
 # Build stage: install the workspace with the pinned pnpm, build the API.
-FROM node:25-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370 AS build
+FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS build
 WORKDIR /repo
 # pnpm pinned to the root packageManager version (D-035); not corepack, which
 # newer Node versions no longer ship.
@@ -23,7 +23,7 @@ RUN pnpm --filter @ts-launch-blueprint/api build
 
 # Runtime stage: only the bundled server (every dependency is in
 # dist/server.js), run as the non-root `node` user.
-FROM node:25-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370
+FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
 ENV NODE_ENV=production PORT=8080 HOST=0.0.0.0
 WORKDIR /app
 COPY --from=build /repo/apps/api/dist ./dist
