@@ -1,50 +1,92 @@
 #!/usr/bin/env bash
-# Activate a restored standalone pnpm cache under ~/setup-pnpm on Linux, macOS, and Windows.
+# Extract and activate a single self-contained standalone pnpm binary under
+# ~/pnpm-bin on Linux, macOS, and Windows.
+#
+# Caching only the standalone executable avoids symlinks and Windows directory
+# junctions (which break under Git for Windows tar.exe), drops the stale v11
+# bootstrap binary, and cuts the cached archive size in half.
+#
+# Usage:
+#   bash scripts/ci-activate-pnpm.sh extract <version>
+#   bash scripts/ci-activate-pnpm.sh activate
 set -euo pipefail
 
-# Match pnpm/action-setup's PNPM_HOME layout per OS:
-# - Windows: ~/setup-pnpm/node_modules/@pnpm/exe
-# - Linux/macOS: ~/setup-pnpm/node_modules/.bin
+mode="${1:-activate}"
+bin_dir="${HOME}/pnpm-bin"
+pnpm_home="${HOME}/pnpm-home"
+
 if [ "${RUNNER_OS:-}" = "Windows" ]; then
-  if [ -d "${HOME}/setup-pnpm/node_modules/@pnpm/exe" ]; then
-    pnpm_home="${HOME}/setup-pnpm/node_modules/@pnpm/exe"
-  elif [ -d "${HOME}/setup-pnpm/node_modules/.bin" ]; then
-    pnpm_home="${HOME}/setup-pnpm/node_modules/.bin"
-  else
-    echo "error: cached pnpm directory not found under ${HOME}/setup-pnpm" >&2
-    exit 1
-  fi
+  bin_name="pnpm.exe"
 else
-  if [ -d "${HOME}/setup-pnpm/node_modules/.bin" ]; then
-    pnpm_home="${HOME}/setup-pnpm/node_modules/.bin"
-  elif [ -d "${HOME}/setup-pnpm/node_modules/@pnpm/exe" ]; then
-    pnpm_home="${HOME}/setup-pnpm/node_modules/@pnpm/exe"
-  else
-    echo "error: cached pnpm directory not found under ${HOME}/setup-pnpm" >&2
-    exit 1
-  fi
+  bin_name="pnpm"
 fi
 
-# pnpm/action-setup v6 installs pnpm v11 then self-updates to the pinned v10
-# shim under ${pnpm_home}/bin. Add only the active bin directory to GITHUB_PATH
-# so the stale v11 shim in ${pnpm_home} can never shadow the pinned version.
-if [ -d "${pnpm_home}/bin" ] && {
-  [ -x "${pnpm_home}/bin/pnpm" ] \
-    || [ -f "${pnpm_home}/bin/pnpm.CMD" ] \
-    || [ -f "${pnpm_home}/bin/pnpm.cmd" ] \
-    || [ -f "${pnpm_home}/bin/pnpm.exe" ]
-}; then
-  pnpm_bin="${pnpm_home}/bin"
-else
-  pnpm_bin="${pnpm_home}"
-fi
+case "${mode}" in
+  extract)
+    expected_version="${2:?usage: $0 extract <version>}"
+    rm -rf "${bin_dir}"
+    mkdir -p "${bin_dir}"
 
-if [ "${RUNNER_OS:-}" = "Windows" ] && command -v cygpath >/dev/null 2>&1; then
-  pnpm_home_native="$(cygpath -w "${pnpm_home}")"
-  pnpm_bin_native="$(cygpath -w "${pnpm_bin}")"
-  echo "PNPM_HOME=${pnpm_home_native}" >> "${GITHUB_ENV}"
-  printf '%s\n' "${pnpm_bin_native}" >> "${GITHUB_PATH}"
-else
-  echo "PNPM_HOME=${pnpm_home}" >> "${GITHUB_ENV}"
-  printf '%s\n' "${pnpm_bin}" >> "${GITHUB_PATH}"
-fi
+    # Find the self-contained executable (>1 MiB) whose own compiled version
+    # matches expected_version. Run from a neutral directory with
+    # manage-package-manager-versions disabled so a v11 binary never delegates
+    # to v10 via package.json's packageManager field.
+    found=""
+    tmp_probe="$(mktemp -d)"
+    trap 'rm -rf "${tmp_probe}"' EXIT
+
+    while IFS= read -r -d '' candidate; do
+      ver="$(
+        cd "${tmp_probe}" \
+          && npm_config_manage_package_manager_versions=false \
+             "${candidate}" --version 2>/dev/null \
+          | tr -d '\r\n' || true
+      )"
+      if [ "${ver}" = "${expected_version}" ]; then
+        found="${candidate}"
+        break
+      fi
+    done < <(find "${HOME}/setup-pnpm" -type f -size +1000k \( -name 'pnpm' -o -iname 'pnpm.exe' \) -print0)
+
+    if [ -z "${found}" ]; then
+      echo "error: standalone pnpm ${expected_version} binary not found under ${HOME}/setup-pnpm" >&2
+      find "${HOME}/setup-pnpm" -maxdepth 6 \( -name 'pnpm*' -o -iname 'pnpm*.exe' \) >&2 || true
+      exit 1
+    fi
+
+    cp "${found}" "${bin_dir}/${bin_name}"
+    chmod 755 "${bin_dir}/${bin_name}"
+    actual="$(
+      cd "${tmp_probe}" \
+        && npm_config_manage_package_manager_versions=false \
+           "${bin_dir}/${bin_name}" --version | tr -d '\r\n'
+    )"
+    if [ "${actual}" != "${expected_version}" ]; then
+      echo "error: extracted pnpm binary reported '${actual}', expected '${expected_version}'" >&2
+      exit 1
+    fi
+    echo "INFO: extracted standalone pnpm ${actual} to ${bin_dir}/${bin_name}"
+    ;;
+
+  activate)
+    if [ ! -f "${bin_dir}/${bin_name}" ]; then
+      echo "error: cached pnpm binary not found at ${bin_dir}/${bin_name}" >&2
+      exit 1
+    fi
+    mkdir -p "${pnpm_home}"
+    if [ "${RUNNER_OS:-}" = "Windows" ] && command -v cygpath >/dev/null 2>&1; then
+      pnpm_home_native="$(cygpath -w "${pnpm_home}")"
+      bin_dir_native="$(cygpath -w "${bin_dir}")"
+      echo "PNPM_HOME=${pnpm_home_native}" >> "${GITHUB_ENV}"
+      printf '%s\n' "${bin_dir_native}" >> "${GITHUB_PATH}"
+    else
+      echo "PNPM_HOME=${pnpm_home}" >> "${GITHUB_ENV}"
+      printf '%s\n' "${bin_dir}" >> "${GITHUB_PATH}"
+    fi
+    ;;
+
+  *)
+    echo "usage: $0 {extract <version>|activate}" >&2
+    exit 2
+    ;;
+esac
