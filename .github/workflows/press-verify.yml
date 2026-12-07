@@ -22,7 +22,8 @@ concurrency:
 
 jobs:
   press-verify:
-    runs-on: ubuntu-latest
+    # ubuntu-slim (no Docker required, 0.333x private billing rate).
+    runs-on: ubuntu-slim
     permissions:
       contents: read
     steps:
