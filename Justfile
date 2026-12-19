@@ -272,6 +272,37 @@ test-bun:
     fi
     bun run vitest run --exclude tests/e2e.test.ts
 
+# Run the advisory Bun test lane over affected projects (or all non-e2e projects when projects is empty).
+[group('test')]
+test-bun-lane projects="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! command -v bun >/dev/null 2>&1; then
+        printf "{{YELLOW}}bun is not installed{{NC}} (optional dev/test lane, advisory-only, D-036).\n"
+        printf "Install:   {{BLUE}}curl -fsSL https://bun.sh/install | bash{{NC}}  or  {{BLUE}}brew install oven-sh/bun/bun{{NC}}\n"
+        exit 0
+    fi
+    target_projects="{{projects}}"
+    if [ -z "${target_projects}" ]; then
+        target_projects="${TEST_PROJECTS:-}"
+    fi
+    if [ -n "${target_projects}" ]; then
+        args=()
+        for p in ${target_projects}; do
+            case "$p" in
+                core) [ -f packages/core/vitest.config.ts ] && args+=(--project core) ;;
+                cli|api|web) [ -f "apps/${p}/vitest.config.ts" ] && args+=(--project "$p") ;;
+            esac
+        done
+        if [ "${#args[@]}" -eq 0 ]; then
+            echo "INFO: no affected code test projects present - skipping"
+            exit 0
+        fi
+        bun run vitest run --exclude tests/e2e.test.ts "${args[@]}"
+    else
+        just test-bun
+    fi
+
 # Run tests with coverage (95/95/90/95 thresholds enforced)
 [group('test')]
 @coverage:
@@ -808,7 +839,131 @@ check-workflows:
     #!/usr/bin/env sh
     command -v shellcheck >/dev/null 2>&1 || { echo "FAIL: shellcheck missing — run just install-shell-tools" >&2; exit 1; }
     command -v actionlint >/dev/null 2>&1 || { echo "FAIL: actionlint missing — run just install-shell-tools" >&2; exit 1; }
-    actionlint
+    if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+        # Single quotes keep Go template variables literal for actionlint.
+        # shellcheck disable=SC2016
+        actionlint -format '{{{{range $err := .}}::error file={{{{$err.Filepath}},line={{{{$err.Line}},col={{{{$err.Column}},title=actionlint ({{{{$err.Kind}})::{{{{$err.Message}}{{{{println}}{{{{end}}'
+    else
+        actionlint
+    fi
+
+# Reject added or modified files >1MB outside docs/assets/ (mirrors CI large-file guard).
+[group('pre-commit')]
+check-large-files:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    base_sha="${BASE_SHA:-}"
+    if [ -z "${base_sha}" ] && git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
+        base_sha="$(git rev-parse origin/main)"
+    fi
+    BASE_SHA="${base_sha}" HEAD_SHA="${HEAD_SHA:-HEAD}" bash scripts/check-large-files.sh
+    failed=0
+    while IFS= read -r -d '' file; do
+        [ -f "${file}" ] || continue
+        case "${file}" in docs/assets/*) continue ;; esac
+        size="$(wc -c <"${file}" | tr -d ' ')"
+        if [ "${size}" -gt 1048576 ]; then
+            echo "FAIL: ${file} is ${size} bytes (>1048576); not under docs/assets/" >&2
+            failed=1
+        fi
+    done < <(git ls-files --others --exclude-standard -z; git diff --cached -z --name-only --diff-filter=AM || true)
+    if [ "${failed}" -ne 0 ]; then
+        exit 1
+    fi
+
+# Guard against committing press/press-receipt.toml in the template repository itself.
+[group('pre-commit')]
+check-template-receipt:
+    #!/usr/bin/env sh
+    set -eu
+    if [ -f .github/workflows/template-receipt-guard.yml ] && [ -f press/press-receipt.toml ]; then
+        printf "{{RED}}FAIL: press/press-receipt.toml committed in the template — it would disarm every child repository's guard.{{NC}}\n" >&2
+        exit 1
+    fi
+    echo "PASS: template receipt guard satisfied"
+
+# Check docs/api/contract.snapshot.json for semantic breaking changes against base ref.
+[group('dev')]
+api-contract base_sha="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    base_sha="{{base_sha}}"
+    if [ -z "${base_sha}" ]; then
+        base_sha="${BASE_SHA:-}"
+    fi
+    if [ -z "${base_sha}" ] && git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
+        base_sha="$(git rev-parse origin/main)"
+    fi
+    if [ ! -f docs/api/contract.snapshot.json ] \
+        || [ -z "${base_sha}" ] \
+        || [ "${base_sha}" = "0000000000000000000000000000000000000000" ] \
+        || ! git cat-file -e "${base_sha}^{commit}" 2>/dev/null; then
+        echo "INFO: contract snapshot or base commit unavailable - skipping"
+        exit 0
+    fi
+    if ! git diff --no-renames --name-only "${base_sha}...HEAD" -- docs/api/contract.snapshot.json | grep . >/dev/null; then
+        echo "INFO: docs/api/contract.snapshot.json unchanged - skipping"
+        exit 0
+    fi
+    tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/ts-api-contract.XXXXXX")"
+    trap 'rm -rf "$tmp_dir"' EXIT
+    if git cat-file -e "${base_sha}:docs/api/contract.snapshot.json" 2>/dev/null; then
+        git show "${base_sha}:docs/api/contract.snapshot.json" > "$tmp_dir/base-contract.snapshot.json"
+    else
+        # First PR to introduce the snapshot: nothing to diff against.
+        printf '%s\n' '{"schemaVersion":1,"version":"0.0.0","procedures":{}}' \
+            > "$tmp_dir/base-contract.snapshot.json"
+    fi
+    pnpm exec tsx scripts/check-contract-breaking.mjs \
+        "$tmp_dir/base-contract.snapshot.json" \
+        docs/api/contract.snapshot.json
+
+# Build, verify, smoke-test, and gracefully stop the API container image (D-050).
+[group('run')]
+api-image: _guard
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ ! -f apps/api/package.json ]; then
+        echo "INFO: apps/api/package.json not present - skipping api-image"
+        exit 0
+    fi
+    if [ ! -f apps/api/Dockerfile ]; then
+        echo "FAIL: apps/api/package.json exists but apps/api/Dockerfile is missing" >&2
+        exit 1
+    fi
+    if ! command -v docker >/dev/null 2>&1; then
+        echo "FAIL: docker CLI is not installed — install Docker Desktop / Engine (or run make install-docker)" >&2
+        exit 1
+    fi
+    if ! docker info >/dev/null 2>&1; then
+        echo "FAIL: docker daemon is not running — start Docker Desktop / dockerd before running just api-image" >&2
+        exit 1
+    fi
+    repo_slug="${GITHUB_REPOSITORY:-}"
+    if [ -z "${repo_slug}" ]; then
+        origin_url="$(git remote get-url origin 2>/dev/null || true)"
+        repo_slug="$(printf '%s' "${origin_url}" | sed -E 's#^(https?://github\.com/|git@github\.com:)([^/]+/[^/]+)$#\2#; s#\.git$##')"
+    fi
+    if [ -z "${repo_slug}" ]; then
+        repo_slug="local/{{repo_name}}"
+    fi
+    export GITHUB_REPOSITORY="${repo_slug}"
+    node scripts/publish-container.mjs check
+    repo_lower="$(printf '%s' "${repo_slug}" | tr '[:upper:]' '[:lower:]')"
+    version="$(node -p "require('./package.json').version")"
+    image_ref="ghcr.io/${repo_lower}:${version}"
+    container_name="api-image-smoke-$$"
+    cleanup() {
+        docker rm -f "${container_name}" >/dev/null 2>&1 || true
+    }
+    trap cleanup EXIT
+    docker run -d --name "${container_name}" -p 8080:8080 "${image_ref}"
+    sh scripts/smoke-api.sh http://localhost:8080 10
+    docker stop "${container_name}"
+    docker logs "${container_name}"
+    code="$(docker inspect -f '{{{{.State.ExitCode}}' "${container_name}")"
+    echo "exit code: ${code}"
+    test "${code}" = "0"
 
 # Check EditorConfig compliance across all tracked non-excluded files.
 [group('dev'), group('pre-commit')]
@@ -835,4 +990,95 @@ press-verify:
     else
         printf "{{YELLOW}}press or uvx is not installed{{NC}} — install uv (https://docs.astral.sh/uv/) or template-press to run press verify\n" >&2
         exit 1
+    fi
+
+# Run local CI parity checks for the current OS (override via LOCAL_CI_OS_OVERRIDE=Linux|Darwin; pass --dry-run to preview).
+[group('workflow')]
+[positional-arguments]
+ci-local *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dry_run=0
+    for arg in "$@"; do
+        case "$arg" in
+            --dry-run) dry_run=1 ;;
+            *) echo "Unknown option for ci-local: $arg (supported: --dry-run)" >&2; exit 2 ;;
+        esac
+    done
+    raw_os="${LOCAL_CI_OS_OVERRIDE:-$(uname -s)}"
+    case "$raw_os" in
+        Darwin|darwin|macOS|macos) target_os="macos" ;;
+        Linux|linux)               target_os="linux" ;;
+        *) echo "Unsupported OS for ci-local: ${raw_os}" >&2; exit 1 ;;
+    esac
+    export PATH="${HOME}/.local/bin:${HOME}/.bun/bin:${PATH}"
+    echo "[ci-local] target_os=${target_os} dry_run=${dry_run}"
+    run_step() {
+        local cmd="$1"
+        if [ "${dry_run}" -eq 1 ]; then
+            echo "[ci-local][dry-run] ${cmd}"
+        else
+            echo "[ci-local] >>> ${cmd}"
+            eval "${cmd}"
+        fi
+    }
+    if [ "${dry_run}" -eq 0 ]; then
+        missing=0
+        for tool in node pnpm shellcheck actionlint editorconfig-checker gitleaks; do
+            if ! command -v "$tool" >/dev/null 2>&1; then
+                echo "FAIL: missing required tool '$tool'" >&2
+                missing=1
+            fi
+        done
+        if ! command -v press >/dev/null 2>&1 && ! command -v uvx >/dev/null 2>&1; then
+            echo "FAIL: missing 'press' or 'uvx' for press-verify — install uv (https://docs.astral.sh/uv/)" >&2
+            missing=1
+        fi
+        if [ "${missing}" -ne 0 ]; then
+            echo "Run 'make bootstrap && just setup' (or just install-shell-tools install-editorconfig-checker install-gitleaks)." >&2
+            exit 1
+        fi
+    fi
+    run_step "just format-check"
+    run_step "just lint"
+    run_step "just check-boundaries"
+    run_step "just typecheck"
+    run_step "just check-shell"
+    run_step "just check-workflows"
+    run_step "just check-editorconfig"
+    run_step "just check-spelling"
+    run_step "just docs-check"
+    run_step "just check-large-files"
+    run_step "just check-template-receipt"
+    run_step "just api-contract"
+    run_step "just check-gitleaks --range"
+    if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
+        ahead="$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 0)"
+        if [ "${ahead}" -gt 0 ]; then
+            run_step "just verify-commits origin/main HEAD"
+        else
+            echo "[ci-local] SKIP (verify-commits): no commits ahead of origin/main"
+        fi
+    else
+        echo "[ci-local] SKIP (verify-commits): origin/main ref unavailable"
+    fi
+    run_step "just press-verify"
+    run_step "just build"
+    if [ "${target_os}" = "linux" ]; then
+        run_step "just coverage"
+        run_step "just pack-check"
+        run_step "just test-bun-lane"
+        run_step "just api-image"
+        if [ -f apps/web/package.json ]; then
+            run_step "just test-web-e2e"
+        fi
+        echo "[ci-local] SKIP (requires network pnpm install): check-removable (run 'just check-removable cli api web' manually)"
+    else
+        run_step "just test"
+        echo "[ci-local] SKIP (Linux-only): coverage / Codecov upload (runs on ubuntu/24.x in CI)"
+        echo "[ci-local] SKIP (Linux-only): pack-check (runs on ubuntu-latest in CI; run 'just pack-check' directly)"
+        echo "[ci-local] SKIP (Linux-only): test-bun-lane (advisory ubuntu-latest job in CI; run 'just test-bun' directly)"
+        echo "[ci-local] SKIP (Linux-only): api-image (runs on ubuntu-latest with Docker; run 'just api-image' directly)"
+        echo "[ci-local] SKIP (Linux-only): web-e2e (runs on ubuntu-latest with Playwright; run 'just test-web-e2e' directly)"
+        echo "[ci-local] SKIP (Linux-only): check-removable (runs on ubuntu-latest; requires network pnpm install)"
     fi
