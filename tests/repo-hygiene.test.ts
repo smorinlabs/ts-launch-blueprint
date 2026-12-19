@@ -552,7 +552,11 @@ describe('GitHub Actions workflows & Dependabot (S4: D-022, D-027)', () => {
     expect(parallelRun).toContain('just check-spelling');
     expect(parallelRun).toContain('just format-check');
     expect(parallelRun).toContain('just docs-check');
-    expect(parallelRun).toContain('scripts/check-large-files.sh');
+    expect(parallelRun).toContain('just check-large-files');
+
+    const justfile = readFileSync(join(REPO_ROOT, 'Justfile'), 'utf8');
+    const largeFilesBlock = extractBlock(justfile, /^check-large-files:/, JUSTFILE_BOUNDARY);
+    expect(largeFilesBlock).toContain('scripts/check-large-files.sh');
 
     const largeFilesScript = readFileSync(
       join(REPO_ROOT, 'scripts', 'check-large-files.sh'),
@@ -2491,10 +2495,15 @@ describe('P10 API contract snapshot gate (consolidated into ci.yml:static)', () 
     const contractStep = job?.steps?.find((s) => s.id === 'contract');
     expect(contractStep).toBeDefined();
     expect(contractStep?.if).toContain("github.event_name == 'pull_request'");
-    expect(contractStep?.run).toContain('docs/api/contract.snapshot.json');
-    expect(contractStep?.run).toContain('scripts/check-contract-breaking.mjs');
-    expect(contractStep?.run).toContain('"schemaVersion":1');
+    expect(contractStep?.run).toContain('just api-contract');
     expect(contractStep?.run).not.toContain('git fetch');
+
+    const justfile = readFileSync(join(REPO_ROOT, 'Justfile'), 'utf8');
+    const apiContractBlock = extractBlock(justfile, /^api-contract\b/, JUSTFILE_BOUNDARY);
+    expect(apiContractBlock).toContain('docs/api/contract.snapshot.json');
+    expect(apiContractBlock).toContain('scripts/check-contract-breaking.mjs');
+    expect(apiContractBlock).toContain('"schemaVersion":1');
+    expect(apiContractBlock).not.toContain('git fetch');
   });
 });
 

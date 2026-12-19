@@ -484,43 +484,19 @@ jobs:
       - name: Workflow lint (actionlint)
         id: actionlint
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && steps.tools.outcome == 'success' }}
-        run: |
-          # Single quotes keep Go template variables literal for actionlint.
-          # shellcheck disable=SC2016
-          actionlint -format '{{range $err := .}}::error file={{$err.Filepath}},line={{$err.Line}},col={{$err.Column}},title=actionlint ({{$err.Kind}})::{{$err.Message}}{{println}}{{end}}'
+        run: just check-workflows
       - name: API contract breaking check
         id: contract
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && github.event_name == 'pull_request' }}
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          if [ ! -f docs/api/contract.snapshot.json ] \
-              || [ -z "${BASE_SHA}" ] \
-              || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-            echo "INFO: contract snapshot or base commit unavailable - skipping"
-            exit 0
-          fi
-          if ! git diff --no-renames --name-only "${BASE_SHA}...HEAD" -- docs/api/contract.snapshot.json | grep . >/dev/null; then
-            echo "INFO: docs/api/contract.snapshot.json unchanged - skipping"
-            exit 0
-          fi
-          if git cat-file -e "${BASE_SHA}:docs/api/contract.snapshot.json" 2>/dev/null; then
-            git show "${BASE_SHA}:docs/api/contract.snapshot.json" > "$RUNNER_TEMP/base-contract.snapshot.json"
-          else
-            # First PR to introduce the snapshot: nothing to diff against.
-            printf '%s\n' '{"schemaVersion":1,"version":"0.0.0","procedures":{}}' \
-              > "$RUNNER_TEMP/base-contract.snapshot.json"
-          fi
-          pnpm exec tsx scripts/check-contract-breaking.mjs \
-            "$RUNNER_TEMP/base-contract.snapshot.json" \
-            docs/api/contract.snapshot.json
+        run: just api-contract "$BASE_SHA"
       - name: Repo hygiene tests
         id: repo_hygiene
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
           if [ -f tests/repo-hygiene.test.ts ]; then
-            pnpm exec vitest run tests/repo-hygiene.test.ts
+            just test tests/repo-hygiene.test.ts
           fi
       - name: Commitlint
         id: commitlint
@@ -591,11 +567,11 @@ jobs:
         run: |
           bash scripts/ci-run-parallel.sh "$RUNNER_TEMP/ci-results" -- \
             "oxfmt|just format-check|just format-check" \
-            "shellcheck|just check-shell|bash scripts/check-shell.sh" \
+            "shellcheck|just check-shell|just check-shell" \
             "editorconfig|just check-editorconfig|just check-editorconfig" \
             "cspell|just check-spelling|just check-spelling" \
             "docs-check|just docs-check|just docs-check" \
-            "large-files|bash scripts/check-large-files.sh|bash scripts/check-large-files.sh"
+            "large-files|just check-large-files|just check-large-files"
       - name: Write job summary
         if: ${{ !cancelled() }}
         env:
@@ -1018,40 +994,18 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+      - name: Install just
+        if: steps.api-check.outputs.exists == 'true'
+        uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
       - name: Set up Docker Buildx
         if: steps.api-check.outputs.exists == 'true'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Expose GitHub Actions runtime for Buildx GHA cache
         if: steps.api-check.outputs.exists == 'true'
         uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
-      - name: Build and verify container (publish-container check)
-        id: build
+      - name: Build, smoke-test, and verify API container (just api-image)
         if: steps.api-check.outputs.exists == 'true'
-        run: |
-          set -euo pipefail
-          node scripts/publish-container.mjs check
-          repo_lower="$(printf '%s' "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
-          version="$(node -p "require('./package.json').version")"
-          echo "image=ghcr.io/${repo_lower}:${version}" >> "$GITHUB_OUTPUT"
-      - name: Run the image
-        if: steps.api-check.outputs.exists == 'true'
-        env:
-          IMAGE_REF: ${{ steps.build.outputs.image }}
-        run: docker run -d --name api -p 8080:8080 "${IMAGE_REF}"
-      - name: Smoke-test the running container
-        if: steps.api-check.outputs.exists == 'true'
-        run: sh scripts/smoke-api.sh http://localhost:8080 10
-      - name: Stop gracefully (SIGTERM) and check exit code 0
-        if: steps.api-check.outputs.exists == 'true'
-        run: |
-          docker stop api
-          docker logs api
-          code="$(docker inspect -f '{{.State.ExitCode}}' api)"
-          echo "exit code: ${code}"
-          test "${code}" = "0"
-      - name: Remove the container
-        if: always() && steps.api-check.outputs.exists == 'true'
-        run: docker rm -f api || true
+        run: just api-image
 
   # ADVISORY, NON-GATING Bun dev/test lane (D-036).
   bun-lane:
@@ -1116,20 +1070,7 @@ jobs:
       - name: Test under Bun (affected non-e2e tiers)
         env:
           TEST_PROJECTS: ${{ needs.changes.outputs.test_projects }}
-        run: |
-          set -euo pipefail
-          args=()
-          for p in ${TEST_PROJECTS}; do
-            case "$p" in
-              core) [ -f packages/core/vitest.config.ts ] && args+=(--project core) ;;
-              cli|api|web) [ -f "apps/${p}/vitest.config.ts" ] && args+=(--project "$p") ;;
-            esac
-          done
-          if [ "${#args[@]}" -eq 0 ]; then
-            echo "INFO: no affected code test projects present - skipping"
-            exit 0
-          fi
-          bun run vitest run --exclude tests/e2e.test.ts "${args[@]}"
+        run: just test-bun-lane "$TEST_PROJECTS"
 
   # Playwright Chromium browser E2E for apps/web against built apps/api (Q6.A).
   # Step-guarded on apps/web/package.json existence so trimmed/pressed repos
