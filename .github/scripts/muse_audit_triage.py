@@ -338,7 +338,7 @@ def diff_addresses_findings(
             return True
     # Relative link fixes may also create the missing target file under docs/.
     normalized_paths = {Path(p).as_posix() for p in paths}
-    for doc_file, target in zip(finding_files, finding_targets, strict=False):
+    for doc_file, target in zip(finding_files, finding_targets):
         if "://" in target:
             continue
         bare_target = target.split("#", 1)[0]
