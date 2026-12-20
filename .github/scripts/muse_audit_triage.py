@@ -38,7 +38,8 @@ except ImportError:  # Python < 3.12
     def override(fn):  # type: ignore[no-untyped-def]
         return fn
 
-MODELS = {"muse-spark-1.3-contributor", "muse-spark-1.3", "muse-wonder-1.0"}
+MODELS = {"muse-ember-1.1", "muse-spark-1.3", "muse-wonder-1.0"}
+RETIRED_MODELS = {"muse-spark-1.3-contributor"}
 MAX_FINDINGS_BYTES = 20_000
 MAX_PROMPT_BYTES = 100_000
 MAX_LOG_BYTES = 2_000_000
@@ -759,7 +760,12 @@ def validate_audited_policy(root: Path, base: str, model: str, organization: str
         historic_model = historic.get("model")
         if isinstance(historic_model, str) and historic_model.startswith("model_api/"):
             historic_model = historic_model.removeprefix("model_api/")
-        if historic_model != model or historic.get("organization") != organization:
+        historic_model_ok = historic_model == model or (
+            isinstance(historic_model, str)
+            and historic_model in RETIRED_MODELS
+            and model in MODELS
+        )
+        if not historic_model_ok or historic.get("organization") != organization:
             raise RefusalError("Audited triage policy selects a different model or organization")
         return
     raise RefusalError("Audited run predates supported triage tooling")
