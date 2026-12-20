@@ -99,7 +99,7 @@ describe('audit-triage workflow & policy contracts', () => {
   it('META_MUSE_CI_API_KEY is scoped strictly to the agent and credential presence check', () => {
     const workflow = loadWorkflow();
     const holders = new Set([
-      'Diagnose and repair with Muse Spark',
+      'Diagnose and repair with Muse',
       'Check Meta credential is configured',
     ]);
     const mismatches = workflow.jobs.triage.steps
@@ -164,7 +164,7 @@ describe('audit-triage workflow & policy contracts', () => {
     const rawWorkflow = readFileSync(WORKFLOW_PATH, 'utf8');
     expect(rawWorkflow).not.toContain('inputs.run_id');
 
-    const agent = stepNamed(workflow, 'Diagnose and repair with Muse Spark');
+    const agent = stepNamed(workflow, 'Diagnose and repair with Muse');
     expect(agent.with?.prompt).toBe('${{ steps.prepare.outputs.prompt }}');
     expect(agent.run).toBeUndefined();
     expect(agent.uses).toMatch(/^anthropics\/claude-code-action@[0-9a-f]{40}(\s|$)/);
@@ -213,7 +213,7 @@ describe('audit-triage workflow & policy contracts', () => {
       activation_variable: string;
     };
     expect(policy.schema_version).toBe(2);
-    expect(policy.model).toBe('muse-spark-1.3-contributor');
+    expect(policy.model).toBe('muse-ember-1.1');
     expect(policy.organization).toBe('smorinlabs');
     expect(policy.max_findings_bytes).toBe(20000);
     expect(policy.activation_variable).toBe('MUSE_CI_ENABLED');

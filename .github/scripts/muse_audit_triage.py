@@ -38,7 +38,7 @@ except ImportError:  # Python < 3.12
     def override(fn):  # type: ignore[no-untyped-def]
         return fn
 
-MODELS = {"muse-spark-1.3-contributor", "muse-spark-1.3", "muse-wonder-1.0"}
+MODELS = {"muse-ember-1.1", "muse-spark-1.3", "muse-wonder-1.0"}
 MAX_FINDINGS_BYTES = 20_000
 MAX_PROMPT_BYTES = 100_000
 MAX_LOG_BYTES = 2_000_000
