@@ -1,6 +1,6 @@
 # 0014. Hook-CI parity, Node-native cspell, and commitlint conventions
 
-- **Status:** Accepted
+- **Status:** Accepted (opt-in `pre-push` tests superseded by [0019](0019-two-loop-tia-and-default-on-pre-push.md))
 - **Date:** 2026-11-28
 - **Deciders:** Maintainers (`Q9.A`, `D-020`)
 - **Related:** `lefthook.yml`, `cspell.json`, `commitlint.config.mjs`, `commitlint.dependabot.config.mjs`

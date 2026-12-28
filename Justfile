@@ -248,6 +248,11 @@ alias tc := typecheck
 
 alias t := test
 
+# Run diff-based selective tests for changed files (optional base ref; ADR 0019)
+[group('test'), group('dev')]
+@test-changed *args:
+    node scripts/test-changed.mjs {{args}}
+
 # Run the non-e2e test tiers under Bun (OPTIONAL, ADVISORY — D-036). Bun is a
 # dev/test convenience only; the published package + engines are unchanged and
 # consumers still run Node. Three hard rules baked in: (1) installs stay

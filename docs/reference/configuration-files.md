@@ -168,8 +168,10 @@ Configures lefthook, the git-hooks runner (installed via the
 package.json `prepare` script). Runs `shellcheck` + `actionlint` +
 `editorconfig-checker` + `cspell` + `pnpm-lock-check` + `format` +
 `check-large-files` + `lint` + `boundaries` + `typecheck` sequentially on
-`pre-commit`, `commitlint` on `commit-msg`, and `press-verify` + an
-opt-in test run on `pre-push` (`TS_PROJECTS_PREPUSH_TESTS=1`). See
+`pre-commit`, `commitlint` on `commit-msg`, and `gitleaks-range` +
+`press-verify` + default-ON non-live tests and typecheck on `pre-push`
+(`scripts/pre-push-tests.sh`; escape hatch `TS_PROJECTS_PREPUSH_TESTS=0` or
+`LEFTHOOK_EXCLUDE=test`). See
 [lefthook.yml](https://github.com/smorinlabs/ts-launch-blueprint/blob/main/lefthook.yml)
 and [Lefthook](../tools/lefthook.md).
 

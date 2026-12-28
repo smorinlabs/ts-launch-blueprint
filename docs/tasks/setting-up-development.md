@@ -134,10 +134,11 @@ just setup-hooks
 
 Pre-commit formats (oxfmt) and lints (oxlint) staged files and
 type-checks the repository; commit messages are checked by commitlint
-against Conventional Commits. Running the test suite on push is opt-in
-(`export TS_PROJECTS_PREPUSH_TESTS=1`) rather than mandatory, mirroring
-the source's "optional pre-commit" posture while making the default gate
-faster.
+against Conventional Commits. During editing, use `just test-changed [base]`
+for fast diff-based selective test runs; on `git push`, `pre-push` runs the
+full non-live test suite plus typecheck by default (with a strict docs-only
+fast-skip and `TS_PROJECTS_PREPUSH_TESTS=0` / `LEFTHOOK_EXCLUDE=test` escape
+hatches that keep `gitleaks-range` active).
 
 To run the full hook suite against every file on demand (not just staged
 changes), or verify commit messages against Conventional Commits:

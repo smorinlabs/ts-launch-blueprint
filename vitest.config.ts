@@ -12,6 +12,30 @@ const config: ReturnType<typeof defineConfig> = defineConfig({
     sequence: { shuffle: true },
     testTimeout: 60_000,
     hookTimeout: 60_000,
+    // Defense-in-depth for bare `vitest run --changed` (ADR 0019): fail closed
+    // when workspace manifests, TS configs, build/lint/hook configs, or
+    // contract-tested non-JS directories change. `just test-changed` bypasses
+    // this via direct test-file targeting for surgical contract routes.
+    forceRerunTriggers: [
+      '**/package.json/**',
+      '**/{vitest,vite,tsdown}.config.*/**',
+      '**/tsconfig*.json',
+      '**/pnpm-lock.yaml',
+      '**/pnpm-workspace.yaml',
+      '**/.nvmrc',
+      '**/.npmrc',
+      '**/Justfile',
+      '**/lefthook.yml',
+      '**/press/**',
+      '**/.github/**',
+      '**/scripts/**',
+      '**/.oxlintrc.json',
+      '**/.oxfmtrc.json',
+      '**/.dependency-cruiser.cjs',
+      '**/cspell.json',
+      '**/.editorconfig*',
+      '**/commitlint*.config.*',
+    ],
     projects: [
       'packages/*/vitest.config.ts',
       'apps/*/vitest.config.ts',

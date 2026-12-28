@@ -116,9 +116,12 @@ commit-msg:
     - name: commitlint
       run: pnpm exec commitlint --edit {1}
 
-# Tests run at the push boundary, NOT per commit (D-020(3)): per-commit full
-# suites tax contributor DX and train --no-verify; CI is the backstop.
-# Opt-in: export TS_PROJECTS_PREPUSH_TESTS=1 to enable locally.
+# Outer Loop at the push boundary (ADR 0019, superseding D-020(3) opt-in):
+# full non-live test suite + typecheck run by default with a strict docs-only
+# fast-skip (Playwright `just test-web-e2e` and `PRESS_ACCEPTANCE=1` excluded).
+# Escape hatches (keep gitleaks-range and press-verify running):
+#   TS_PROJECTS_PREPUSH_TESTS=0 git push
+#   LEFTHOOK_EXCLUDE=test git push
 pre-push:
   parallel: true
   jobs:
@@ -128,9 +131,5 @@ pre-push:
     - name: press-verify
       run: just press-verify
     - name: test
-      run: |
-        if [ "${TS_PROJECTS_PREPUSH_TESTS:-0}" = "1" ]; then
-          just test
-        else
-          echo "pre-push tests skipped (opt-in: TS_PROJECTS_PREPUSH_TESTS=1)"
-        fi
+      use_stdin: true
+      run: bash scripts/pre-push-tests.sh
