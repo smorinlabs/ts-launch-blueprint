@@ -23,10 +23,21 @@ const REPO_ROOT = resolve(import.meta.dirname, '..');
 const TEST_CHANGED_SCRIPT = join(REPO_ROOT, 'scripts', 'test-changed.mjs');
 const PRE_PUSH_SCRIPT = join(REPO_ROOT, 'scripts', 'pre-push-tests.sh');
 
+function cleanGitEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...base };
+  for (const key of Object.keys(env)) {
+    if (key.startsWith('GIT_')) {
+      delete env[key];
+    }
+  }
+  return env;
+}
+
 function runGit(cwd: string, args: string[]): string {
   const res = spawnSync('git', ['-c', 'commit.gpgsign=false', ...args], {
     cwd,
     encoding: 'utf8',
+    env: cleanGitEnv(),
   });
   if (res.status !== 0) {
     throw new Error(`git ${args.join(' ')} failed (${res.status}): ${res.stderr}`);
@@ -111,6 +122,7 @@ function runTestChanged(
   const res = spawnSync(process.execPath, [TEST_CHANGED_SCRIPT, ...args], {
     cwd,
     encoding: 'utf8',
+    env: cleanGitEnv(),
   });
   return { status: res.status, stdout: res.stdout, stderr: res.stderr };
 }
@@ -391,9 +403,13 @@ function setupPrePushSandbox(): {
   const fakeJust = join(binDir, 'just');
   writeFileSync(
     fakeJust,
-    ['#!/usr/bin/env bash', 'echo "JUST:$*" >> "$PREPUSH_LOG"', 'exit "${FAKE_JUST_EXIT:-0}"'].join(
-      '\n'
-    ),
+    [
+      '#!/usr/bin/env bash',
+      'echo "JUST:$*" >> "$PREPUSH_LOG"',
+      'echo "GIT_DIR=${GIT_DIR:-<unset>}" >> "$PREPUSH_LOG"',
+      'echo "GIT_INDEX_FILE=${GIT_INDEX_FILE:-<unset>}" >> "$PREPUSH_LOG"',
+      'exit "${FAKE_JUST_EXIT:-0}"',
+    ].join('\n'),
     'utf8'
   );
   chmodSync(fakeJust, 0o755);
@@ -409,7 +425,7 @@ function runPrePush(
   opts: { stdin?: string; env?: Record<string, string | undefined> } = {}
 ): { status: number | null; stdout: string; stderr: string; log: string } {
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...cleanGitEnv(),
     PATH: `${binDir}:${process.env['PATH'] ?? ''}`,
     PREPUSH_LOG: logFile,
     ...opts.env,
@@ -461,9 +477,17 @@ describe.skipIf(process.platform === 'win32')(
         const headSha = runGit(repo, ['rev-parse', 'HEAD']);
         const stdin = `refs/heads/feat/code ${headSha} refs/heads/feat/code ${baseSha}\n`;
 
-        const ok = runPrePush(repo, binDir, logFile, { stdin, env: {} });
+        const ok = runPrePush(repo, binDir, logFile, {
+          stdin,
+          env: {
+            GIT_DIR: join(repo, '.git'),
+            GIT_INDEX_FILE: join(repo, '.git', 'index'),
+          },
+        });
         expect(ok.status).toBe(0);
         expect(ok.log).toContain('JUST:test');
+        expect(ok.log).toContain('GIT_DIR=<unset>');
+        expect(ok.log).toContain('GIT_INDEX_FILE=<unset>');
         expect(ok.log).toContain('TYPECHECK');
 
         // Failure with exit code 2 must NOT fall through or succeed.

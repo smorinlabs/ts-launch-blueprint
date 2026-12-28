@@ -72,6 +72,18 @@ is_strict_prepush_docs_only() {
 run_full_gate() {
   local reason="$1"
   echo "pre-push tests: running full non-live suite + typecheck (${reason})"
+  # Strip repository-local git hook environment variables (GIT_DIR, GIT_WORK_TREE,
+  # GIT_INDEX_FILE, etc.) before running tests so tests that spawn `git init` or
+  # `git commit` in isolated temp dirs cannot inherit GIT_DIR and mutate the
+  # caller's real repository or race with parallel pre-push jobs.
+  local env_var
+  while IFS= read -r env_var; do
+    [ -n "${env_var}" ] || continue
+    unset "${env_var}" || true
+  done < <(git rev-parse --local-env-vars)
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY \
+    GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_PREFIX GIT_SUPER_PREFIX \
+    GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
   just test
   sh scripts/typecheck.sh
 }
