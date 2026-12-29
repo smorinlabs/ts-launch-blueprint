@@ -16,6 +16,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
@@ -117,12 +118,13 @@ function createSeededRepo(
 
 function runTestChanged(
   cwd: string,
-  args: string[] = ['--dry-run']
+  args: string[] = ['--dry-run'],
+  extraEnv: Record<string, string | undefined> = {}
 ): { status: number | null; stdout: string; stderr: string } {
   const res = spawnSync(process.execPath, [TEST_CHANGED_SCRIPT, ...args], {
     cwd,
     encoding: 'utf8',
-    env: cleanGitEnv(),
+    env: { ...cleanGitEnv(), ...extraEnv },
   });
   return { status: res.status, stdout: res.stdout, stderr: res.stderr };
 }
@@ -247,8 +249,13 @@ describe('scripts/test-changed.mjs (Inner Loop TIA)', () => {
     }
   });
 
-  it('routes non-JS contract files, snapshots, and scripts directly to owning tests', () => {
-    const { dir, repo } = createSeededRepo();
+  it('routes non-JS contract files, snapshots, pinned docs, and scripts directly to owning tests', () => {
+    const { dir, repo } = createSeededRepo({
+      'docs/tasks/using-ci-cd.md': '# CI/CD\n',
+      'docs/adr/0019-sample.md': '# ADR\n',
+      '.github/ISSUE_TEMPLATE/01-feature-request.yml': 'name: Feature\n',
+      '.github/FUNDING.yml': 'github: sample\n',
+    });
     try {
       const cases: Array<[string, string[]]> = [
         ['Justfile', ['tests/press-config.test.ts', 'tests/repo-hygiene.test.ts']],
@@ -257,6 +264,10 @@ describe('scripts/test-changed.mjs (Inner Loop TIA)', () => {
           '.github/workflows/ci.yml',
           ['tests/ci-change-detection.test.ts', 'tests/repo-hygiene.test.ts'],
         ],
+        ['.github/ISSUE_TEMPLATE/01-feature-request.yml', ['tests/repo-hygiene.test.ts']],
+        ['.github/FUNDING.yml', ['tests/repo-hygiene.test.ts']],
+        ['docs/tasks/using-ci-cd.md', ['tests/repo-hygiene.test.ts']],
+        ['docs/adr/0019-sample.md', ['tests/repo-hygiene.test.ts']],
         ['.oxlintrc.json', ['tests/boundaries.test.ts', 'tests/repo-hygiene.test.ts']],
         [
           'press/press-rules.toml',
@@ -315,6 +326,144 @@ describe('scripts/test-changed.mjs (Inner Loop TIA)', () => {
       const unknownRes = runTestChanged(repo);
       expect(unknownRes.status).toBe(0);
       expect(unknownRes.stdout).toContain('fallback=full (unmapped file (custom.unknown))');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'preserves POSIX filenames with literal backslashes or leading spaces instead of skipping as docs',
+    () => {
+      const { dir, repo } = createSeededRepo();
+      try {
+        writeFiles(repo, { 'docs\\probe.ts': 'export const x = 1;\n' });
+        const bsRes = runTestChanged(repo);
+        expect(bsRes.status).toBe(0);
+        expect(bsRes.stdout).toContain('fallback=full (unmapped file (docs\\probe.ts))');
+        rmSync(join(repo, 'docs\\probe.ts'));
+
+        writeFiles(repo, { ' docs/probe.ts': 'export const y = 1;\n' });
+        const leadSpaceRes = runTestChanged(repo);
+        expect(leadSpaceRes.status).toBe(0);
+        expect(leadSpaceRes.stdout).toContain('fallback=full (unmapped file ( docs/probe.ts))');
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  );
+
+  it('fails closed to full suite when git change enumeration fails (corrupt index on normal or unborn HEAD)', () => {
+    const { dir, repo } = createSeededRepo();
+    try {
+      const badIndex = join(dir, 'corrupt.index');
+      writeFileSync(badIndex, 'not-a-valid-git-index', 'utf8');
+
+      writeFiles(repo, { 'packages/core/src/index.ts': 'export const core = 99;\n' });
+      const normalFail = runTestChanged(repo, ['--dry-run'], { GIT_INDEX_FILE: badIndex });
+      expect(normalFail.status).toBe(0);
+      expect(normalFail.stdout).toContain('fallback=full');
+      expect(normalFail.stdout).toContain('failed');
+      expect(normalFail.stdout).toContain('vitest run --reporter=minimal');
+
+      const unbornRepo = join(dir, 'unborn-corrupt');
+      mkdirSync(unbornRepo, { recursive: true });
+      runGit(unbornRepo, ['init', '-q', '--initial-branch=main']);
+      writeFiles(unbornRepo, { 'packages/core/src/index.ts': 'export const core = 1;\n' });
+      const unbornFail = runTestChanged(unbornRepo, ['--dry-run'], { GIT_INDEX_FILE: badIndex });
+      expect(unbornFail.status).toBe(0);
+      expect(unbornFail.stdout).toContain('scope=unborn-HEAD');
+      expect(unbornFail.stdout).toContain('fallback=full');
+      expect(unbornFail.stdout).toContain('git ls-files failed');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('launches Vitest directly via Node without shell splitting on checkout paths containing spaces and quotes win32 fallbacks', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tia-space-'));
+    try {
+      const spaceRepo = join(dir, 'Ann Lee', 'my repo');
+      mkdirSync(spaceRepo, { recursive: true });
+      runGit(spaceRepo, ['init', '-q', '--initial-branch=main']);
+      runGit(spaceRepo, ['config', 'user.name', 'Test User']);
+      runGit(spaceRepo, ['config', 'user.email', 'test@example.invalid']);
+      writeFiles(spaceRepo, {
+        ...WORKSPACE_SEED,
+        '.gitignore': 'node_modules/\n',
+        'node_modules/vitest/package.json': JSON.stringify({
+          name: 'vitest',
+          bin: { vitest: './vitest.mjs' },
+        }),
+        'node_modules/vitest/vitest.mjs': [
+          "import { writeFileSync } from 'node:fs';",
+          'writeFileSync(process.env.VITEST_CAPTURE_FILE, JSON.stringify(process.argv.slice(2)));',
+        ].join('\n'),
+      });
+      runGit(spaceRepo, ['add', '-A']);
+      runGit(spaceRepo, ['commit', '-q', '-m', 'init']);
+
+      writeFiles(spaceRepo, { 'packages/core/src/index.ts': 'export const core = 42;\n' });
+      const captureFile = join(dir, 'argv.json');
+      const liveRes = runTestChanged(spaceRepo, [], { VITEST_CAPTURE_FILE: captureFile });
+      expect(liveRes.status).toBe(0);
+      const capturedArgs = JSON.parse(readFileSync(captureFile, 'utf8')) as string[];
+      expect(capturedArgs[0]).toBe('related');
+      expect(
+        capturedArgs.some(
+          (arg) =>
+            arg.includes('Ann Lee') &&
+            arg.includes('my repo') &&
+            arg.replaceAll('\\', '/').endsWith('packages/core/src/index.ts')
+        )
+      ).toBe(true);
+
+      // Verify buildVitestSpawnSpec across all 3 win32 branches (entry, vitest.cmd, pnpm.cmd).
+      const cmdOnlyRepo = join(dir, 'Ann Lee', 'cmd only');
+      writeFiles(cmdOnlyRepo, { 'node_modules/.bin/vitest.cmd': '@echo off\r\n' });
+      const pnpmOnlyRepo = join(dir, 'Ann Lee', 'pnpm only');
+      mkdirSync(pnpmOnlyRepo, { recursive: true });
+
+      const scriptUrl = pathToFileURL(TEST_CHANGED_SCRIPT).href;
+      const probeScript = [
+        `import { buildVitestSpawnSpec } from ${JSON.stringify(scriptUrl)};`,
+        'const sampleArgs = ["related", "C:\\\\Users\\\\Ann Lee\\\\repo\\\\packages\\\\core\\\\src\\\\index.ts", "--run"];',
+        `console.log(JSON.stringify({`,
+        `  direct: buildVitestSpawnSpec(${JSON.stringify(spaceRepo)}, sampleArgs, "win32", "C:\\\\Program Files\\\\nodejs\\\\node.exe"),`,
+        `  localCmd: buildVitestSpawnSpec(${JSON.stringify(cmdOnlyRepo)}, sampleArgs, "win32"),`,
+        `  pnpmCmd: buildVitestSpawnSpec(${JSON.stringify(pnpmOnlyRepo)}, sampleArgs, "win32"),`,
+        '}));',
+      ].join('\n');
+      const probeEnv = cleanGitEnv();
+      delete probeEnv['NODE_PATH'];
+      const specRes = spawnSync(process.execPath, ['--input-type=module', '-e', probeScript], {
+        encoding: 'utf8',
+        env: probeEnv,
+      });
+      expect(specRes.status).toBe(0);
+      const specs = JSON.parse(specRes.stdout) as Record<
+        'direct' | 'localCmd' | 'pnpmCmd',
+        { command: string; args: string[]; shell: boolean }
+      >;
+      expect(specs.direct.shell).toBe(false);
+      expect(specs.direct.command).toBe('C:\\Program Files\\nodejs\\node.exe');
+      expect(specs.direct.args[0]?.replaceAll('\\', '/')).toContain(
+        'node_modules/vitest/vitest.mjs'
+      );
+      expect(specs.direct.args[2]).toBe('C:\\Users\\Ann Lee\\repo\\packages\\core\\src\\index.ts');
+
+      expect(specs.localCmd.shell).toBe(true);
+      expect(specs.localCmd.command.startsWith('"') && specs.localCmd.command.endsWith('"')).toBe(
+        true
+      );
+      expect(specs.localCmd.args[1]).toBe(
+        '"C:\\Users\\Ann Lee\\repo\\packages\\core\\src\\index.ts"'
+      );
+
+      expect(specs.pnpmCmd.shell).toBe(true);
+      expect(specs.pnpmCmd.command).toBe('pnpm.cmd');
+      expect(specs.pnpmCmd.args[3]).toBe(
+        '"C:\\Users\\Ann Lee\\repo\\packages\\core\\src\\index.ts"'
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -408,6 +557,7 @@ function setupPrePushSandbox(): {
       'echo "JUST:$*" >> "$PREPUSH_LOG"',
       'echo "GIT_DIR=${GIT_DIR:-<unset>}" >> "$PREPUSH_LOG"',
       'echo "GIT_INDEX_FILE=${GIT_INDEX_FILE:-<unset>}" >> "$PREPUSH_LOG"',
+      'echo "PRESS_ACCEPTANCE=${PRESS_ACCEPTANCE:-<unset>}" >> "$PREPUSH_LOG"',
       'exit "${FAKE_JUST_EXIT:-0}"',
     ].join('\n'),
     'utf8'
@@ -482,12 +632,14 @@ describe.skipIf(process.platform === 'win32')(
           env: {
             GIT_DIR: join(repo, '.git'),
             GIT_INDEX_FILE: join(repo, '.git', 'index'),
+            PRESS_ACCEPTANCE: '1',
           },
         });
         expect(ok.status).toBe(0);
         expect(ok.log).toContain('JUST:test');
         expect(ok.log).toContain('GIT_DIR=<unset>');
         expect(ok.log).toContain('GIT_INDEX_FILE=<unset>');
+        expect(ok.log).toContain('PRESS_ACCEPTANCE=<unset>');
         expect(ok.log).toContain('TYPECHECK');
 
         // Failure with exit code 2 must NOT fall through or succeed.
@@ -561,6 +713,39 @@ describe.skipIf(process.platform === 'win32')(
         expect(manualDocs.status).toBe(0);
         expect(manualDocs.stdout).toContain('strictly docs-only');
         expect(manualDocs.log).toBe('');
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it('runs the full gate on first push of main to an empty remote with no remote-tracking base', () => {
+      const { dir, repo } = createSeededRepo({
+        'scripts/typecheck.sh': '#!/bin/sh\necho "TYPECHECK" >> "$PREPUSH_LOG"\n',
+      });
+      try {
+        const remote = join(dir, 'empty-remote.git');
+        runGit(dir, ['init', '-q', '--bare', remote]);
+        runGit(repo, ['remote', 'add', 'origin', remote]);
+
+        const binDir = join(dir, 'bin');
+        const logFile = join(dir, 'calls.log');
+        mkdirSync(binDir, { recursive: true });
+        writeFileSync(logFile, '', 'utf8');
+        const fakeJust = join(binDir, 'just');
+        writeFileSync(fakeJust, '#!/usr/bin/env bash\necho "JUST:$*" >> "$PREPUSH_LOG"\n', 'utf8');
+        chmodSync(fakeJust, 0o755);
+
+        const mainSha = runGit(repo, ['rev-parse', 'HEAD']);
+        const zeroSha = '0'.repeat(40);
+        const res = runPrePush(repo, binDir, logFile, {
+          stdin: `refs/heads/main ${mainSha} refs/heads/main ${zeroSha}\n`,
+          env: {},
+        });
+        expect(res.status).toBe(0);
+        expect(res.stdout).toContain('running full non-live suite + typecheck');
+        expect(res.stdout).toContain('without reachable remote-tracking base');
+        expect(res.log).toContain('JUST:test');
+        expect(res.log).toContain('TYPECHECK');
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

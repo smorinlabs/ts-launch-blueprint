@@ -18,8 +18,8 @@ fi
 
 default_remote_base() {
   local base
-  base="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
-  for candidate in "${base}" "origin/main" "main"; do
+  base="$(git symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null || true)"
+  for candidate in "${base}" "refs/remotes/origin/main"; do
     [ -n "${candidate}" ] || continue
     if git rev-parse --verify --quiet "${candidate}^{commit}" >/dev/null 2>&1; then
       printf '%s\n' "${candidate}"
@@ -84,6 +84,9 @@ run_full_gate() {
   unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY \
     GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_PREFIX GIT_SUPER_PREFIX \
     GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+  # Enforce the non-live pre-push contract even if PRESS_ACCEPTANCE=1 is
+  # exported in the caller's shell (docs/tools/lefthook.md).
+  unset PRESS_ACCEPTANCE
   just test
   sh scripts/typecheck.sh
 }
@@ -136,7 +139,7 @@ classify_prepush_stdin() {
         range="${mb}..${local_oid}"
       else
         STDIN_NEEDS_FULL=1
-        STDIN_FULL_REASON="new ref ${local_ref} without reachable base"
+        STDIN_FULL_REASON="new ref ${local_ref} without reachable remote-tracking base"
         return 0
       fi
     elif git cat-file -e "${remote_oid}^{commit}" 2>/dev/null; then
@@ -189,23 +192,23 @@ main() {
   fi
 
   if [ -z "${base}" ]; then
-    run_full_gate "no upstream or default base ref available"
+    run_full_gate "no upstream or remote-tracking base ref available"
     return 0
   fi
 
   local mb=""
   mb="$(git merge-base "${base}" HEAD 2>/dev/null || true)"
   if [ -z "${mb}" ]; then
-    run_full_gate "no merge-base with ${base}"
+    run_full_gate "no merge-base with ${base#refs/remotes/}"
     return 0
   fi
 
   if inspect_range "${mb}..HEAD"; then
-    echo "pre-push tests skipped (strictly docs-only diff against ${base} or no new commits)"
+    echo "pre-push tests skipped (strictly docs-only diff against ${base#refs/remotes/} or no new commits)"
     return 0
   fi
 
-  run_full_gate "non-docs change in ${base}..HEAD"
+  run_full_gate "non-docs change in ${base#refs/remotes/}..HEAD"
 }
 
 main

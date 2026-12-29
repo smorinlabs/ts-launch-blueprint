@@ -3,8 +3,10 @@
 // Zero external dependencies; invoked via `just test-changed [base]`.
 // Keeps zero source-identity tokens so template-press and check-removable work cleanly.
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const USAGE = `Usage: node scripts/test-changed.mjs [base] [--dry-run] [-- <vitest-args...>]
 
@@ -38,10 +40,7 @@ function resolveRepoRoot() {
 }
 
 function splitNull(text) {
-  return text
-    .split('\0')
-    .map((entry) => entry.replaceAll('\\', '/').trim())
-    .filter(Boolean);
+  return text.split('\0').filter((entry) => entry.length > 0);
 }
 
 function resolveDefaultBase(repoRoot) {
@@ -76,9 +75,21 @@ function collectChangedFiles(repoRoot, explicitBase) {
 
   const hasHead = git(repoRoot, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']).status === 0;
   if (!hasHead) {
-    const unbornFiles = splitNull(
-      git(repoRoot, ['ls-files', '--cached', '--others', '--exclude-standard', '-z']).stdout
-    );
+    const unbornRes = git(repoRoot, [
+      'ls-files',
+      '--cached',
+      '--others',
+      '--exclude-standard',
+      '-z',
+    ]);
+    if (unbornRes.status !== 0) {
+      return {
+        scope: 'unborn-HEAD',
+        files: [],
+        forceFullReason: `git ls-files failed on unborn HEAD (exit ${unbornRes.status})`,
+      };
+    }
+    const unbornFiles = splitNull(unbornRes.stdout);
     return {
       scope: 'unborn-HEAD',
       files: [...new Set(unbornFiles)],
@@ -86,13 +97,25 @@ function collectChangedFiles(repoRoot, explicitBase) {
     };
   }
 
-  const staged = splitNull(
-    git(repoRoot, ['diff', '--cached', '--no-renames', '--name-only', '-z']).stdout
-  );
-  const unstaged = splitNull(git(repoRoot, ['diff', '--no-renames', '--name-only', '-z']).stdout);
-  const untracked = splitNull(
-    git(repoRoot, ['ls-files', '--others', '--exclude-standard', '-z']).stdout
-  );
+  const stagedRes = git(repoRoot, ['diff', '--cached', '--no-renames', '--name-only', '-z']);
+  const unstagedRes = git(repoRoot, ['diff', '--no-renames', '--name-only', '-z']);
+  const untrackedRes = git(repoRoot, ['ls-files', '--others', '--exclude-standard', '-z']);
+  for (const [label, res] of [
+    ['git diff --cached', stagedRes],
+    ['git diff', unstagedRes],
+    ['git ls-files --others', untrackedRes],
+  ]) {
+    if (res.status !== 0) {
+      return {
+        scope: 'working-tree+untracked',
+        files: [],
+        forceFullReason: `${label} failed (exit ${res.status})`,
+      };
+    }
+  }
+  const staged = splitNull(stagedRes.stdout);
+  const unstaged = splitNull(unstagedRes.stdout);
+  const untracked = splitNull(untrackedRes.stdout);
   const workingTree = [...new Set([...staged, ...unstaged, ...untracked])];
 
   if (!explicitBase && workingTree.length > 0) {
@@ -171,8 +194,28 @@ function isGlobalTrigger(file) {
   );
 }
 
+function isRepoHygienePinnedDoc(file) {
+  return (
+    file === 'docs/PROJECT_SETUP.md' ||
+    file === 'docs/POST_INIT.md' ||
+    file === 'docs/RELEASE.md' ||
+    file === 'docs/docs.md' ||
+    file.startsWith('docs/about/') ||
+    file.startsWith('docs/adr/') ||
+    file === 'docs/tools/github-actions.md' ||
+    file === 'docs/tasks/using-ci-cd.md' ||
+    file === 'docs/reference/versioning.md' ||
+    file === 'docs/reference/project-structure.md' ||
+    file === 'docs/tutorials/full-project-setup.md'
+  );
+}
+
 function isInnerDocsOnly(file) {
-  if (file === 'docs/api/contract.snapshot.json' || file === 'docs/skills/new-ts-project.md') {
+  if (
+    file === 'docs/api/contract.snapshot.json' ||
+    file === 'docs/skills/new-ts-project.md' ||
+    isRepoHygienePinnedDoc(file)
+  ) {
     return false;
   }
   if (
@@ -188,9 +231,7 @@ function isInnerDocsOnly(file) {
     file.startsWith('docs/') ||
     file.startsWith('projects/') ||
     file.startsWith('.project-harness/') ||
-    file.startsWith('.github/ISSUE_TEMPLATE/') ||
     file === '.github/CODE_OF_CONDUCT.md' ||
-    file === '.github/FUNDING.yml' ||
     (file.startsWith('assets/') && !file.startsWith('assets/images/logos/'))
   );
 }
@@ -424,6 +465,7 @@ function classifyAndPlan(repoRoot, files) {
       continue;
     }
     if (
+      isRepoHygienePinnedDoc(file) ||
       file === 'lefthook.yml' ||
       file === '.gitmessage' ||
       file.startsWith('commitlint') ||
@@ -520,36 +562,98 @@ function parseCliArgs(argv) {
   return { explicitBase, dryRun, showHelp, extraVitestArgs };
 }
 
+export function quoteWin32CmdArg(arg) {
+  if (arg.length === 0) {
+    return '""';
+  }
+  if (!/[\s"&|<>()^%!]/.test(arg)) {
+    return arg;
+  }
+  const escaped = arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1');
+  return `"${escaped}"`;
+}
+
+export function resolveVitestEntry(repoRoot) {
+  const pkgCandidates = [join(repoRoot, 'node_modules', 'vitest', 'package.json')];
+  try {
+    const req = createRequire(join(repoRoot, 'package.json'));
+    const resolvedPkg = req.resolve('vitest/package.json');
+    if (!pkgCandidates.includes(resolvedPkg)) {
+      pkgCandidates.push(resolvedPkg);
+    }
+  } catch {
+    // Vitest not resolvable via Node resolution from repoRoot.
+  }
+
+  for (const pkgPath of pkgCandidates) {
+    if (!existsSync(pkgPath)) {
+      continue;
+    }
+    try {
+      const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
+      const binField = typeof pkg.bin === 'string' ? pkg.bin : pkg.bin?.vitest;
+      if (typeof binField === 'string' && binField.length > 0) {
+        const entry = resolve(dirname(pkgPath), binField);
+        if (existsSync(entry)) {
+          return entry;
+        }
+      }
+    } catch {
+      // Ignore malformed package.json and continue fallback chain.
+    }
+  }
+  return null;
+}
+
+export function buildVitestSpawnSpec(
+  repoRoot,
+  vitestArgs,
+  platform = process.platform,
+  execPath = process.execPath
+) {
+  const vitestEntry = resolveVitestEntry(repoRoot);
+  if (vitestEntry) {
+    return {
+      command: execPath,
+      args: [vitestEntry, ...vitestArgs],
+      shell: false,
+    };
+  }
+
+  const isWin = platform === 'win32';
+  const localBin = join(repoRoot, 'node_modules', '.bin', isWin ? 'vitest.cmd' : 'vitest');
+  if (existsSync(localBin)) {
+    return isWin
+      ? {
+          command: quoteWin32CmdArg(localBin),
+          args: vitestArgs.map(quoteWin32CmdArg),
+          shell: true,
+        }
+      : { command: localBin, args: vitestArgs, shell: false };
+  }
+
+  const pnpmArgs = ['exec', 'vitest', ...vitestArgs];
+  return isWin
+    ? {
+        command: 'pnpm.cmd',
+        args: pnpmArgs.map(quoteWin32CmdArg),
+        shell: true,
+      }
+    : { command: 'pnpm', args: pnpmArgs, shell: false };
+}
+
 function runVitest(repoRoot, vitestArgs, dryRun) {
   if (dryRun) {
     console.log(`test-changed[dry-run]: vitest ${vitestArgs.join(' ')}`);
     return 0;
   }
 
-  const localBin = join(
-    repoRoot,
-    'node_modules',
-    '.bin',
-    process.platform === 'win32' ? 'vitest.cmd' : 'vitest'
-  );
-  if (existsSync(localBin)) {
-    const res = spawnSync(localBin, vitestArgs, {
-      cwd: repoRoot,
-      stdio: 'inherit',
-      shell: process.platform === 'win32',
-    });
-    return res.status ?? 1;
-  }
-
-  const res = spawnSync(
-    process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
-    ['exec', 'vitest', ...vitestArgs],
-    {
-      cwd: repoRoot,
-      stdio: 'inherit',
-      shell: process.platform === 'win32',
-    }
-  );
+  const spec = buildVitestSpawnSpec(repoRoot, vitestArgs);
+  const res = spawnSync(spec.command, spec.args, {
+    cwd: repoRoot,
+    stdio: 'inherit',
+    shell: spec.shell,
+  });
   return res.status ?? 1;
 }
 
@@ -610,4 +714,17 @@ function main() {
   process.exit(runVitest(repoRoot, ['related', ...absRelated, '--run', ...commonFlags], dryRun));
 }
 
-main();
+const isDirectRun = (() => {
+  if (!process.argv[1]) {
+    return false;
+  }
+  try {
+    return realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  }
+})();
+
+if (isDirectRun) {
+  main();
+}
