@@ -85,13 +85,13 @@ boundary rule; fix the import.**
 
 ## Where Each Check Runs
 
-| Check                                                                          | Local                               | Git hook                              | CI                                              |
-| ------------------------------------------------------------------------------ | ----------------------------------- | ------------------------------------- | ----------------------------------------------- |
-| oxlint rules                                                                   | `just lint`, `just all`             | pre-commit `lint` (staged files)      | `Lint` step, hook-suite step                    |
-| dependency-cruiser rules                                                       | `just check-boundaries`, `just all` | pre-commit `boundaries` (whole graph) | `Architecture boundaries` step, hook-suite step |
-| Proof tests (`tests/boundaries.test.ts`)                                       | `just test`, `just all`             | pre-push (opt-in)                     | `Test` step                                     |
-| `[no-path-alias]`                                                              | `just test`, `just all`             | pre-push (opt-in)                     | `Test` step                                     |
-| Removable app (`just check-removable cli` / `api web` / `web` / `cli api web`) | on demand                           | —                                     | `Removable app check` step                      |
+| Check                                                                          | Local                               | Git hook                                                     | CI                                              |
+| ------------------------------------------------------------------------------ | ----------------------------------- | ------------------------------------------------------------ | ----------------------------------------------- |
+| oxlint rules                                                                   | `just lint`, `just all`             | pre-commit `lint` (staged files)                             | `Lint` step, hook-suite step                    |
+| dependency-cruiser rules                                                       | `just check-boundaries`, `just all` | pre-commit `boundaries` (whole graph)                        | `Architecture boundaries` step, hook-suite step |
+| Proof tests (`tests/boundaries.test.ts`)                                       | `just test`, `just all`             | pre-push (default ON; opt-out `TS_PROJECTS_PREPUSH_TESTS=0`) | `Test` step                                     |
+| `[no-path-alias]`                                                              | `just test`, `just all`             | pre-push (default ON; opt-out `TS_PROJECTS_PREPUSH_TESTS=0`) | `Test` step                                     |
+| Removable app (`just check-removable cli` / `api web` / `web` / `cli api web`) | on demand                           | —                                                            | `Removable app check` step                      |
 
 `just check-removable` is not part of `just all`: it reinstalls dependencies
 in a temp copy, so it needs the network and takes a while.

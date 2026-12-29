@@ -95,6 +95,7 @@ setup-hooks`), restores `projects/.gitkeep`, and runs `just check-deps`.
 | Removable-app proof       | `just check-removable cli`, `api web`, `web`, or `cli api web` (core-only standalone library)                                     |
 | Type check                | `just typecheck` (`pnpm run typecheck`)                                                                                           |
 | Run tests                 | `just test` (Vitest) or `pnpm exec vitest run <file> -t '<name>'`                                                                 |
+| Selective tests (TIA)     | `just test-changed [base]` (fast inner loop: diff-based Vitest + contract/E2E routing, docs-only fast-skip; ADR 0019)             |
 | Advisory Bun tests        | `just test-bun` (Vitest under Bun, excludes `e2e.test.ts`; never `bun install` or bare `bun test`)                                |
 | Coverage (95/95/90/95)    | `just coverage` (`just open-coverage-report` opens HTML)                                                                          |
 | Build packages + apps     | `just build` (`packages/*/dist`, `apps/*/dist`)                                                                                   |
@@ -127,9 +128,11 @@ setup-hooks`), restores `projects/.gitkeep`, and runs `just check-deps`.
      `pnpm-lock-check`, `format` (`stage_fixed`), `check-large-files` (1 MB
      outside `docs/assets/`), `lint`, `boundaries`, `typecheck`, `gitleaks`
      (skipped when `CI=true`).
-   - `pre-push`: `gitleaks-range`, `press-verify`, optional tests
-     (`TS_PROJECTS_PREPUSH_TESTS=1`).
-     Hooks mirror CI; CI is the authority.
+   - `pre-push`: `gitleaks-range`, `press-verify`, and default-ON non-live tests
+     - typecheck (`scripts/pre-push-tests.sh`, strict docs-only fast-skip;
+       escape hatch `TS_PROJECTS_PREPUSH_TESTS=0` or `LEFTHOOK_EXCLUDE=test`,
+       keeping `gitleaks-range` active).
+       Hooks mirror CI; CI is the authority.
 
 ## Pull Request Review Comments — MERGE GUARD (hard, enforced)
 

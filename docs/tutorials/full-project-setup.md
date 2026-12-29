@@ -74,8 +74,9 @@ With `just setup-hooks` wired:
 - **commit-msg** runs commitlint against your commit message
   ([Conventional Commits](https://www.conventionalcommits.org/), 100/200/200
   header/body/footer line-length limits).
-- **pre-push** runs `gitleaks-range`, `press-verify`, and (if you opt in via
-  `export TS_PROJECTS_PREPUSH_TESTS=1`) the test suite.
+- **pre-push** runs `gitleaks-range`, `press-verify`, and (default ON, with
+  strict docs-only fast-skip; opt out via `TS_PROJECTS_PREPUSH_TESTS=0` or
+  `LEFTHOOK_EXCLUDE=test`) the full non-live test suite + typecheck.
 
 ### 5. Run All Quality Gates
 

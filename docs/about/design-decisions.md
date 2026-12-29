@@ -218,11 +218,15 @@ configuration drift between hooks, workflows, and docs.
 (`commitlint`), `pre-commit` (`oxfmt`, `oxlint`, `depcruise`, `shellcheck`,
 `actionlint`, `editorconfig-checker`, `cspell`, `pnpm-lock-check`,
 `check-large-files`, `gitleaks`, `tsc --noEmit`), and `pre-push`
-(`gitleaks-range`, `press-verify`, optional `TS_PROJECTS_PREPUSH_TESTS=1`).
-**Why** — runs fast checks locally with CI parity (`just hooks-run`) while
-keeping slow full-test runs opt-in before push.
-**Value** — prevents broken commits from reaching CI.
-**Refs** — `lefthook.yml`, [Lefthook](../tools/lefthook.md), [ADR 0014](../adr/0014-hook-ci-parity-cspell-and-commitlint.md).
+(`gitleaks-range`, `press-verify`, default-ON `test` + `typecheck` with strict
+docs-only fast-skip and `TS_PROJECTS_PREPUSH_TESTS=0` / `LEFTHOOK_EXCLUDE=test`
+escape hatches). Fast diff-based inner-loop testing runs via
+`just test-changed [base]`.
+**Why** — pairs fast diff-based selective feedback during editing with a
+default-ON non-live regression gate at push time without blocking commits.
+**Value** — prevents broken tests and type errors from reaching CI while
+keeping inner-loop iterations fast and secret scanning always active.
+**Refs** — `lefthook.yml`, `scripts/test-changed.mjs`, `scripts/pre-push-tests.sh`, [Lefthook](../tools/lefthook.md), [ADR 0014](../adr/0014-hook-ci-parity-cspell-and-commitlint.md), [ADR 0019](../adr/0019-two-loop-tia-and-default-on-pre-push.md).
 
 ---
 
@@ -479,3 +483,4 @@ All architectural decisions in this repository are indexed in
 | [0015](../adr/0015-security-scanning-and-optional-org-automation.md)  | Secret scanning, CodeQL, OSV-Scanner & org triage            | `Q11.C`, `D-022`                                     |
 | [0016](../adr/0016-canonical-agents-md-and-plain-markdown-docs.md)    | Canonical `AGENTS.md`, CommonMark docs & press               | `Q10.A`, `D-023`, `D-024`                            |
 | [0017](../adr/0017-standalone-core-library-packaging.md)              | Standalone core library packaging & opt-in npm publishing    | `Q13.A`, `Q14.A`, `P15`                              |
+| [0019](../adr/0019-two-loop-tia-and-default-on-pre-push.md)           | Two-loop TIA (`just test-changed`) & default-ON `pre-push`   | `D-020` (superseded in part)                         |
