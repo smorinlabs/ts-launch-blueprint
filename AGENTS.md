@@ -202,13 +202,13 @@ have a fixed GitHub-hosted label. To run a private repository's CI on Luxor, Bla
 provider, set the variables with `gh variable set NAME --repo OWNER/REPO --body LABEL`. To return
 to GitHub, delete them.
 
-| Variable                  | Controls                                                          | Default          |
-| ------------------------- | ----------------------------------------------------------------- | ---------------- |
-| `RUNNER_UBUNTU`           | Standard Linux jobs, including container image publishing         | `ubuntu-latest`  |
-| `RUNNER_SLIM`             | Small jobs: CI change detection, `ci-ok`, CodeQL visibility check | `ubuntu-slim`    |
-| `RUNNER_MACOS`            | The macOS leg of the CI test matrix                               | `macos-latest`   |
-| `RUNNER_WINDOWS`          | The Windows leg of the CI test matrix                             | `windows-latest` |
-| `RUNNER_PROTECTED_UBUNTU` | Claude and contributor jobs                                       | `ubuntu-latest`  |
+| Variable                  | Controls                                                                                          | Default                                      |
+| ------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `RUNNER_UBUNTU`           | Standard Linux jobs                                                                               | `ubuntu-latest`                              |
+| `RUNNER_SLIM`             | Small jobs: CI change detection, `ci-ok`, CodeQL visibility check                                 | `ubuntu-slim`                                |
+| `RUNNER_MACOS`            | The macOS leg of the CI test matrix                                                               | `macos-latest`                               |
+| `RUNNER_WINDOWS`          | The Windows leg of the CI test matrix                                                             | `windows-latest`                             |
+| `RUNNER_PROTECTED_UBUNTU` | Release, package and container publish, Claude, audit triage, security scan, and contributor jobs | `ubuntu-latest`; audit triage `ubuntu-24.04` |
 
 - Never edit `runs-on` to change provider, and never run `luxor runners migrate`.
 - Set variables on one repository, never on the organization.

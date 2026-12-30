@@ -32,7 +32,8 @@ jobs:
   release-please:
     # Keep on a GitHub-hosted runner: this workflow can receive release or AI keys.
     # Do not move it to Luxor, Blacksmith, or another third-party runner.
-    runs-on: ubuntu-latest
+    # RUNNER_PROTECTED_UBUNTU must only ever name a GitHub-hosted runner.
+    runs-on: ${{ vars.RUNNER_PROTECTED_UBUNTU || 'ubuntu-latest' }}
     permissions:
       # Create/update the Release PR, its branch, and the release + tag.
       contents: write
