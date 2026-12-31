@@ -31,6 +31,7 @@ usable release: the 6.0.0 release failed and no registry has it.
 - **`press rebrand`, same answers file:** identical child trees (same Git tree hash). Only `completed_at` in `press/press-receipt.toml` differs.
 - **`press verify`, planted leaks:** same exit code in all 8 cases. Six gave the same findings. In the other two (`ts-projects_unknown` in a file, and a file name containing `ts-projects-odd_ts_projectsx`), 6.0.2 reported everything 5.0.0 did plus an extra "extends app_name" finding.
 - **`press verify` time through `uvx`, three warm runs:** 8.7–10.5s with 5.0.0 and 1.4–1.5s with 6.0.2.
+- **`press-verify` CI job:** 12s with 6.0.2 (first run on PR #137; the `press verify` step took 1s), against 24–43s with 5.0.0 (four recent full runs; the step took 14–27s).
 
 ### Decisions
 
@@ -44,4 +45,4 @@ usable release: the 6.0.0 release failed and no registry has it.
 - [x] [P16-T01] Compare `press verify` and `press rebrand` between 5.0.0 and 6.0.2.
 - [x] [P16-T02] Update the pin in `.github/workflows/press-verify.yml`, `Justfile`, and `scripts/guard.sh`, and handle Linux ARM64 in `Justfile` and `lefthook.yml`.
 - [x] [P16-T03] Update `README.md`, `docs/`, and `.claude/skills/new-ts-project/`, and add `smorinlabs/template-press-rs` to `keep_names`.
-- [ ] [P16-T04] Pass `press-verify` and `bootstrap-acceptance` in CI and record the `press-verify` job time against the 24–37s baseline.
+- [x] [P16-T04] Pass `press-verify` and `bootstrap-acceptance` in CI (PR #137) and record the `press-verify` job time against the 24–37s baseline.
