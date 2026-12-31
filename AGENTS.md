@@ -73,7 +73,7 @@ repo-hygiene scaffolding.
   2. **Level 2 (`just setup`)**: installs pinned analyzers (`shellcheck`
      0.11.0, `actionlint` 1.7.12, `editorconfig-checker` 4.0.2, `gitleaks`
      8.27.2), runs `pnpm install`, wires lefthook + `.gitmessage` (`just
-setup-hooks`), restores `projects/.gitkeep`, and runs `just check-deps`.
+     setup-hooks`), restores `projects/.gitkeep`, and runs `just check-deps`.
      Put `~/.local/bin` on `PATH` for the installed analyzers.
 - **Optional turnkey toolchains**: `mise install` (`mise.toml`), `flox activate`
   (`.flox/env/manifest.toml`), and VS Code Dev Containers

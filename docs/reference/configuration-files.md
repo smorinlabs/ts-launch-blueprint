@@ -36,18 +36,18 @@ raises `ConfigError` (`TS001`, exit `1`).
 ### Keys and Schema
 
 ```toml
-workspace = "My Workspace"  # optional default workspace filter
-limit = 200                 # optional default maximum number of projects
+workspace = "My Workspace" # optional default workspace filter
+limit = 200 # optional default maximum number of projects
 
 [output]
-format = "text"             # text | json | csv | markdown
-color = "auto"              # auto | always | never
+format = "text" # text | json | csv | markdown
+color = "auto" # auto | always | never
 
 [logging]
-level = "warning"           # debug | info | warning | error | critical
-file = ""                   # optional log file path
-file_level = "debug"        # debug | info | warning | error | critical
-format = "text"             # text | json
+level = "warning" # debug | info | warning | error | critical
+file = "" # optional log file path
+file_level = "debug" # debug | info | warning | error | critical
+format = "text" # text | json
 ```
 
 All keys are optional and validated with Zod (`configFileSchema` in

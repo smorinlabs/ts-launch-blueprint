@@ -18,7 +18,7 @@ hand-edited. A repo-hygiene test keeps all manifests aligned.
 - **Single Source of Truth**: `packages/core/src/version.ts` and
   `apps/cli/src/version.ts` import their package's `package.json`
   directly (`import packageJson from '../package.json' with { type:
-"json" }`) and re-export `version` as `VERSION`; `tsdown`
+  "json" }`) and re-export `version` as `VERSION`; `tsdown`
   inlines it at build time. There is no separate generated version
   file to keep in sync.
 - **CI/CD Integration**: the `publish.yml` workflow's `verify` job
@@ -141,7 +141,7 @@ Two workflows implement the release pipeline end to end:
   this should only happen from a manual/out-of-band tag push; let
   release-please manage tags instead.
 - **`VERSION` doesn't match `package.json` in tests**: rerun `just
-build` — `apps/cli/src/version.ts` reads `package.json` at build time via the
+  build` — `apps/cli/src/version.ts` reads `package.json` at build time via the
   bundler's JSON import, so a stale `dist/` can lag a version bump.
 
 ### Workflow Issues
