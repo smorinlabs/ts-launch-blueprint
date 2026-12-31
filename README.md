@@ -19,7 +19,7 @@ built in tested vertical slices (see `docs/port/TS_PORT_PLAN.md`).
 ![TS Launch Blueprint Logo](./assets/images/logos/ts_launch_blueprint_logo_100x100.png)
 
 Zero-config development environment with type safety built in: stamp it with
-[template-press](https://github.com/smorinlabs/template-press) and you have a
+[template-press](https://github.com/smorinlabs/template-press-rs) and you have a
 linted, formatted, type-checked, tested, and release-automated TypeScript
 project.
 
@@ -59,7 +59,7 @@ the principles behind it.
 ## Quickstart
 
 This repository is a _template_: stamp a new repository from it with
-[template-press](https://github.com/smorinlabs/template-press) (which rewrites
+[template-press](https://github.com/smorinlabs/template-press-rs) (which rewrites
 every identity surface, resets blueprint history and prose, regenerates
 `pnpm-lock.yaml`, and keeps `.github/workflows/difftree-pr-comment.yml` intact),
 then build on top of `ts-projects` or delete it and start fresh. For automated
@@ -76,15 +76,20 @@ cp press/press-answers.example.toml ../press-answers.toml
 # cli_name, display_name, owner, author, and email.
 
 # 2. Preview and apply the rebrand with template-press (requires uv)
-uvx --from template-press==5.0.0 press check-tools --target .
-uvx --from template-press==5.0.0 press rebrand --target . --config ../press-answers.toml --dry-run
-uvx --from template-press==5.0.0 press rebrand --target . --config ../press-answers.toml
+uvx --from template-press==6.0.2 press check-tools --target .
+uvx --from template-press==6.0.2 press rebrand --target . --config ../press-answers.toml --dry-run
+uvx --from template-press==6.0.2 press rebrand --target . --config ../press-answers.toml
 
 # 3. Bootstrap, install dependencies/hooks, and verify every quality gate
 make bootstrap  # Level 1: ensure node >=24, pnpm 10, and just are installed
 just setup      # Level 2: install pinned analyzers, pnpm install, git hooks, check-deps
 just all        # every quality gate: format-check, lint, boundaries, shell/workflow, editorconfig, cspell, typecheck, test
 ```
+
+`template-press` 6.0.2 is a compiled binary with prebuilt packages for macOS
+(x86_64, ARM64), Linux x86_64, and Windows x64. On **Linux ARM64** (including
+Docker and Dev Containers on Apple Silicon) the `uvx` commands in step 2 fail;
+see [Linux ARM64](./docs/tasks/setting-up-development.md#linux-arm64).
 
 Optional first-class environments are also provided out of the box:
 `mise install` ([`mise.toml`](./mise.toml)), `flox activate`

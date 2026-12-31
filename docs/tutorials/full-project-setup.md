@@ -113,7 +113,7 @@ the command reference.
 ### 7. Stamp a New Project with `template-press`
 
 If you're starting a new project from this blueprint rather than working on it
-directly, use [template-press](https://github.com/smorinlabs/template-press) to
+directly, use [template-press](https://github.com/smorinlabs/template-press-rs) to
 rebrand all workspace packages, `Justfile` variables, CLI binary names, and
 environment variable prefixes in one verified pass:
 

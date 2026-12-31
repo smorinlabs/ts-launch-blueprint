@@ -7,7 +7,11 @@ languages = ["node"]
 # Independent external repositories referenced by retained workflows and docs.
 # Child repositories MUST inherit .github/workflows/difftree-pr-comment.yml
 # intact without rewriting its action owner or removing the workflow.
-keep_names = ["smorinlabs/difftree-action", "smorinlabs/template-press"]
+keep_names = [
+  "smorinlabs/difftree-action",
+  "smorinlabs/template-press",
+  "smorinlabs/template-press-rs",
+]
 extra_exclude_files = [
   "pnpm-lock.yaml",
   ".release-please-manifest.json",

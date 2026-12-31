@@ -59,7 +59,9 @@ just setup-hooks
 - **`gitleaks-range`** — runs `bash scripts/check-gitleaks.sh --range` over the
   pushed ref tuples (`use_stdin: true`) to block leaked secrets before push.
 - **`press-verify`** — runs `just press-verify` to verify template-press
-  rebrand hygiene before pushing.
+  rebrand hygiene before pushing. On Linux ARM64, where `template-press` has no
+  prebuilt package, the job prints a message and skips unless `press` is
+  installed.
 - **`test`** — runs `bash scripts/pre-push-tests.sh` (`use_stdin: true`), which
   is **default ON** (`TS_PROJECTS_PREPUSH_TESTS:-1`, ADR 0019): it executes the
   full non-live regression suite (`just test` + `sh scripts/typecheck.sh`,

@@ -128,8 +128,19 @@ pre-push:
     - name: gitleaks-range
       use_stdin: true
       run: bash scripts/check-gitleaks.sh --range
+    # template-press 6.0.2 has no prebuilt Linux ARM64 package; do not block
+    # pushes there when press is absent (press-verify.yml still checks the PR).
     - name: press-verify
-      run: just press-verify
+      run: |
+        case "$(uname -s)-$(uname -m)" in
+          Linux-aarch64|Linux-arm64)
+            if ! command -v press >/dev/null 2>&1; then
+              echo "press-verify skipped: template-press 6.0.2 has no prebuilt Linux ARM64 package (CI still runs it; see docs/tasks/setting-up-development.md)" >&2
+              exit 0
+            fi
+            ;;
+        esac
+        just press-verify
     - name: test
       use_stdin: true
       run: bash scripts/pre-push-tests.sh

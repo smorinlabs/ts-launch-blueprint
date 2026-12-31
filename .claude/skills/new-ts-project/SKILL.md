@@ -157,7 +157,7 @@ operator input, not a project artifact.
 
 All remaining commands run from `<target-dir>`. Ensure the Level 1 base
 toolchain (`node` >=24, `pnpm` 10, and `just`) is present before running
-`template-press==5.0.0`, because lockfile regeneration runs `pnpm install
+`template-press==6.0.2`, because lockfile regeneration runs `pnpm install
 --lockfile-only`:
 
 ```bash
@@ -166,14 +166,19 @@ make check || make bootstrap
 node --version
 pnpm --version
 just --version
-uvx --from template-press==5.0.0 press --version
-uvx --from template-press==5.0.0 press check-tools --target .
+uvx --from template-press==6.0.2 press --version
+uvx --from template-press==6.0.2 press check-tools --target .
 git status --short
 ```
 
-Require Node 24+, pnpm 10, `just`, and `template-press==5.0.0`. The working
+Require Node 24+, pnpm 10, `just`, and `template-press==6.0.2`. The working
 tree must still be clean. If `mise` blocks an untrusted configuration, inspect
 the new target's `mise.toml` and resolve trust before running its tools.
+
+On Linux ARM64, `uvx` cannot install version 6.0.2 because no prebuilt package
+exists: run this procedure on a supported machine, or, with a Rust toolchain,
+run `cargo install --locked template-press-cli --version 6.0.2` and use `press`
+in place of `uvx --from template-press==6.0.2 press`.
 
 ### 5. Preview cleanup, clean, preview rebrand, then apply
 
@@ -181,15 +186,15 @@ Remove any ignored build, coverage, or copied package artifacts declared in
 `[[clean]]` before rebranding:
 
 ```bash
-uvx --from template-press==5.0.0 press clean --target . --show
+uvx --from template-press==6.0.2 press clean --target . --show
 ```
 
 Review and report the listed paths, then execute the declared cleanup and
 dry-run preview:
 
 ```bash
-uvx --from template-press==5.0.0 press clean --target .
-uvx --from template-press==5.0.0 press rebrand --target . \
+uvx --from template-press==6.0.2 press clean --target .
+uvx --from template-press==6.0.2 press rebrand --target . \
     --config "$bootstrap_answers" --dry-run
 ```
 
@@ -202,7 +207,7 @@ Show the plan summary and continue within the approved bootstrap scope. Pause
 only for unexpected changes that need a new decision.
 
 ```bash
-uvx --from template-press==5.0.0 press rebrand --target . --config "$bootstrap_answers"
+uvx --from template-press==6.0.2 press rebrand --target . --config "$bootstrap_answers"
 test -f press/press-receipt.toml
 ```
 
@@ -233,7 +238,7 @@ just all
 just docs-check
 just build
 just pack-check
-uvx --from template-press==5.0.0 press verify --target .
+uvx --from template-press==6.0.2 press verify --target .
 test -f apps/web/dist/index.html
 node apps/cli/dist/cli.js --help
 test "$(just version)" = "<cli_name> 0.1.0"

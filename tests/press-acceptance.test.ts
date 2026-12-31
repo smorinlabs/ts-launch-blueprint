@@ -29,7 +29,7 @@ import { describe, expect, it } from 'vitest';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 const RUN_ACCEPTANCE = process.env['PRESS_ACCEPTANCE'] === '1';
-const TEMPLATE_PRESS_SPEC = 'template-press==5.0.0';
+const TEMPLATE_PRESS_SPEC = 'template-press==6.0.2';
 
 const DEST_IDENTITY = {
   package_name: 'harbor_sample',
@@ -248,6 +248,10 @@ describe.skipIf(!RUN_ACCEPTANCE)('live template-press acceptance', () => {
       expect(receipt).toContain('verified = true');
       expect(receipt).toContain('"smorinlabs/difftree-action"');
       expect(receipt).toContain('"smorinlabs/template-press"');
+      expect(receipt).toContain('"smorinlabs/template-press-rs"');
+      expect(
+        readFileSync(join(target, 'docs', 'tasks', 'setting-up-development.md'), 'utf8')
+      ).toContain('https://github.com/smorinlabs/template-press-rs');
 
       const refreshedSource = readFileSync(join(target, 'press', 'press-source.toml'), 'utf8');
       expect(refreshedSource).toContain(`repo_name = "${DEST_IDENTITY.repo_name}"`);
