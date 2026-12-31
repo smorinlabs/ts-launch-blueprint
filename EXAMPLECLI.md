@@ -86,18 +86,18 @@ while unreadable or malformed TOML raises `ConfigError` (`TS001`, exit `1`).
 ### Config Schema & Interactive Management
 
 ```toml
-workspace = "My Workspace"  # optional default workspace filter for projects list
-limit = 200                 # optional default limit for projects list
+workspace = "My Workspace" # optional default workspace filter for projects list
+limit = 200 # optional default limit for projects list
 
 [output]
-format = "text"   # text | json | csv | markdown
-color = "auto"    # auto | always | never
+format = "text" # text | json | csv | markdown
+color = "auto" # auto | always | never
 
 [logging]
-level = "warning"     # debug | info | warning | error | critical
-file = ""             # optional log file path
-file_level = "debug"  # debug | info | warning | error | critical
-format = "text"       # text | json
+level = "warning" # debug | info | warning | error | critical
+file = "" # optional log file path
+file_level = "debug" # debug | info | warning | error | critical
+format = "text" # text | json
 ```
 
 Manage config safely (atomic `temp + fsync + rename`, `0o600` on POSIX,
