@@ -15,6 +15,34 @@ function readText(relPath: string): string {
   return readFileSync(join(REPO_ROOT, relPath), 'utf8');
 }
 
+/** Run a script with stub press/uvx/just/uname first on PATH; stubs echo their arguments. */
+function runWithStubs(
+  script: string,
+  { platform, pressVersion }: { platform: string; pressVersion?: string }
+): { status: number | null; stdout: string; stderr: string } {
+  const bin = mkdtempSync(join(tmpdir(), 'press-verify-'));
+  const stub = (name: string, body: string): void =>
+    writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  try {
+    const [os, arch] = platform.split(' ');
+    stub('uname', `[ "$1" = -s ] && echo ${os} || echo ${arch}`);
+    stub('uvx', 'echo "uvx $*"');
+    stub('just', 'echo "just $*"');
+    if (pressVersion !== undefined) {
+      stub(
+        'press',
+        `[ "$1" = --version ] && echo "press ${pressVersion}" || echo "global press $*"`
+      );
+    }
+    return spawnSync('/bin/sh', ['-c', script], {
+      encoding: 'utf8',
+      env: { PATH: `${bin}:/usr/bin:/bin` },
+    });
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+  }
+}
+
 /** Extract `key = "value"` pairs from a single-section TOML file. */
 function readSimpleTomlStrings(text: string): Record<string, string> {
   const entries: Record<string, string> = {};
@@ -53,6 +81,9 @@ describe('template-press configuration contract', () => {
     expect(rulesToml).toMatch(/^\s*languages\s*=\s*\["node"\]/m);
     expect(rulesToml).toContain('"smorinlabs/difftree-action"');
     expect(rulesToml).toContain('"smorinlabs/template-press"');
+    // Exact-name rule: the entry above does not cover the Rust repository, and
+    // press verify passes even when that link is rewritten to the child's owner.
+    expect(rulesToml).toContain('"smorinlabs/template-press-rs"');
     expect(rulesToml).toContain('"pnpm-lock.yaml"');
     expect(rulesToml).toContain('command = ["pnpm", "install", "--lockfile-only"]');
     expect(rulesToml).toContain('scan = "boundary"');
@@ -119,14 +150,41 @@ describe('template-press configuration contract', () => {
     expect(parsed.permissions).toEqual({});
     expect(parsed.jobs['press-verify']).toBeDefined();
     expect(raw).toMatch(/astral-sh\/setup-uv@[0-9a-f]{40}\s*#\s*v\d/);
-    expect(raw).toContain('uvx --from template-press==5.0.0 press verify');
+    expect(raw).toContain('uvx --from template-press==6.1.0 press verify');
     expect(raw).not.toContain('04769b24b7b5665d8932cac3a6c1ac876b8a98bb');
   });
 
-  it('runs Justfile press-verify via PyPI template-press==5.0.0 without the old SHA pin', () => {
+  it('runs Justfile press-verify via PyPI template-press==6.1.0 without the old SHA pin', () => {
     const justfile = readText('Justfile');
-    expect(justfile).toContain('uvx --from template-press==5.0.0 press verify');
+    expect(justfile).toContain('uvx --from template-press==6.1.0 press verify');
     expect(justfile).not.toContain('04769b24b7b5665d8932cac3a6c1ac876b8a98bb');
+  });
+
+  describe.skipIf(process.platform === 'win32')('press-verify engine selection', () => {
+    const recipe = (/^press-verify:\n((?: {4}.*\n)+)/m.exec(readText('Justfile'))?.[1] ?? '')
+      .replace(/^ {4}/gm, '')
+      .replace(/\{\{\w+\}\}/g, '');
+    const hook = (
+      parse(readText('lefthook.yml')) as {
+        'pre-push': { jobs: { name: string; run: string }[] };
+      }
+    )['pre-push'].jobs.find((job) => job.name === 'press-verify')!.run;
+    const pinned = 'uvx --from template-press==6.1.0 press verify\n';
+
+    it('ignores a globally installed press of any other version', () => {
+      expect(runWithStubs(recipe, { platform: 'Darwin arm64' }).stdout).toBe(pinned);
+      expect(runWithStubs(recipe, { platform: 'Linux x86_64', pressVersion: '5.0.0' }).stdout).toBe(
+        pinned
+      );
+      expect(runWithStubs(recipe, { platform: 'Linux x86_64', pressVersion: '6.1.0' }).stdout).toBe(
+        'global press verify\n'
+      );
+    });
+
+    it('uses the pinned uvx route on Linux ARM64, like every other platform', () => {
+      expect(runWithStubs(recipe, { platform: 'Linux aarch64' }).stdout).toBe(pinned);
+      expect(hook).toBe('just press-verify');
+    });
   });
 
   it('keeps template-receipt-guard.yml only when no press receipt is committed', () => {

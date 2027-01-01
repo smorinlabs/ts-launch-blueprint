@@ -61,7 +61,7 @@ describe.skipIf(process.platform === 'win32')('scripts/guard.sh fork guard', () 
       expect(res.status).toBe(0);
       expect(res.stdout).toBe('');
       expect(res.stderr).toContain('rebrand');
-      expect(res.stderr).toContain('uvx --from template-press==5.0.0 press rebrand');
+      expect(res.stderr).toContain('uvx --from template-press==6.1.0 press rebrand');
       expect(res.stderr).toContain('docs/tutorials/full-project-setup.md');
     } finally {
       rmSync(repo, { recursive: true, force: true });

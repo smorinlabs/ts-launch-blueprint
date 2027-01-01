@@ -45,7 +45,7 @@ the template exits the skill without introducing a separate minimal-setup mode.
 | Area          | Required behavior                                                                                                                                                               |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Toolchain     | Node.js 24+, pnpm 10, `just`; generated project version `0.1.0`                                                                                                                 |
-| Press engine  | Released `template-press==5.0.0` via `uvx --from template-press==5.0.0 press`                                                                                                   |
+| Press engine  | Released `template-press==6.1.0` via `uvx --from template-press==6.1.0 press` (no prebuilt Windows ARM64 package; see SKILL.md step 4)                                          |
 | Identity      | All 8 `[identity]` keys (`package_name`, `repo_name`, `app_name`, `cli_name`, `author`, `email`, `owner`, `display_name`)                                                       |
 | Input         | Answers file outside the target; the clean-tree guard stays enabled                                                                                                             |
 | Order         | Check base tools (`make check` / `make bootstrap`), check press tools, preview cleanup, clean, preview rebrand, apply, `just setup`, `oxfmt`, validate                          |

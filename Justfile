@@ -983,17 +983,19 @@ api-image: _guard
     echo "Checking spelling..."
     pnpm exec cspell lint --no-progress .
 
-# Run template-press hermetic self-press verification (requires press or uvx).
+# Run template-press hermetic self-press verification (requires press 6.1.0 or uvx).
 [group('dev'), group('workflow')]
 press-verify:
     #!/usr/bin/env sh
     set -eu
-    if command -v press >/dev/null 2>&1; then
+    # Use a global press only at the pinned version; an older one is ignored.
+    if [ "$(press --version 2>/dev/null || true)" = "press 6.1.0" ]; then
         exec press verify
-    elif command -v uvx >/dev/null 2>&1; then
-        exec uvx --from template-press==5.0.0 press verify
+    fi
+    if command -v uvx >/dev/null 2>&1; then
+        exec uvx --from template-press==6.1.0 press verify
     else
-        printf "{{YELLOW}}press or uvx is not installed{{NC}} — install uv (https://docs.astral.sh/uv/) or template-press to run press verify\n" >&2
+        printf "{{YELLOW}}press 6.1.0 or uvx is not installed{{NC}} — install uv (https://docs.astral.sh/uv/) or template-press 6.1.0 to run press verify\n" >&2
         exit 1
     fi
 
