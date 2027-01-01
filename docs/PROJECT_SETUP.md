@@ -313,8 +313,7 @@ secret you need (`gh secret set NAME -R <owner>/<repo>`):
     ```
 
   - Also enable **Require conversation resolution before merging** when using
-    review bots or team reviews. (`bootstrap-acceptance` is path-filtered, so
-    do not list it as an unconditional required check.)
+    review bots or team reviews.
 
 ### 3.7 External services (UI / no `gh` check)
 
