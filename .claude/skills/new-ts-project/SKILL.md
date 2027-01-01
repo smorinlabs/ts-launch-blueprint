@@ -175,8 +175,8 @@ Require Node 24+, pnpm 10, `just`, and `template-press==6.1.0`. The working
 tree must still be clean. If `mise` blocks an untrusted configuration, inspect
 the new target's `mise.toml` and resolve trust before running its tools.
 
-On Windows ARM64, `uvx` cannot install version 6.1.0 because no prebuilt package
-exists: run this procedure on a supported machine.
+Version 6.1.0 has no prebuilt package for Windows ARM64, and this procedure is
+untested there: run it on a supported machine.
 
 ### 5. Preview cleanup, clean, preview rebrand, then apply
 

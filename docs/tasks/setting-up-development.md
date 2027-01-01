@@ -184,6 +184,5 @@ fresh repository with `press rebrand`:
 ### Windows ARM64
 
 `template-press` 6.1.0 has prebuilt packages for macOS and Linux (x86_64 and
-ARM64) and Windows x64, but none for Windows ARM64. There, `uvx` fails with
-"no wheels with a matching platform tag". Run the press commands on a supported
-machine.
+ARM64) and Windows x64, but none for Windows ARM64. The `uvx` commands are
+untested there, so run them on a supported machine.
