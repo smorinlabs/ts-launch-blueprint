@@ -18,6 +18,12 @@
     "press/press-receipt.toml"
   ],
   "ignoreRegExpList": [
+    "ts-launch-blueprint",
+    "ts_launch_blueprint",
+    "ts-projects",
+    "ts_projects",
+    "TS Launch Blueprint",
+    "Steve Morin",
     "Urls",
     "Email",
     "smorinlabs/difftree-action",
