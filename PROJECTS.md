@@ -61,3 +61,4 @@ file plus those.
 - [x] **P14** — [Audit-triage and pre-push hook hardening](projects/P14-audit-triage-and-pre-push-hook-hardening.md) — Adapt muse audit-triage for dependency audits, partial-run resume, and multi-ref pre-push scanning
 - [x] **P15** — [Standalone core library packaging and release wiring](projects/P15-standalone-core-library-packaging.md) — Make `packages/core` (`ts-launch-blueprint-core`) an independently built, pack-checked, and publishable npm library
 - [x] **P16** — [Adopt template-press-rs](projects/P16-adopt-template-press-rs.md) — Move every `template-press` pin and install instruction to the Rust release 7.0.0
+- [~] **P17** — [Prove real presses in CI](projects/P17-prove-real-presses-in-ci.md) — Press, build and test copies with several shapes of names, as a check that is safe to require
