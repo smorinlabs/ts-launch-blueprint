@@ -33,7 +33,8 @@ adds prebuilt Linux ARM64 packages and changes only packaging and release files.
 - **`press verify`, planted leaks:** same exit code in all 8 cases. Six gave the same findings. In the other two (`ts-projects_unknown` in a file, and a file name containing `ts-projects-odd_ts_projectsx`), 6.0.2 reported everything 5.0.0 did plus an extra "extends app_name" finding.
 - **`press verify` time through `uvx`, three warm runs:** 8.7–10.5s with 5.0.0 and 1.4–1.5s with 6.0.2.
 - **`press-verify` CI job:** 12s with 6.0.2 (first run on PR #137; the `press verify` step took 1s), against 24–43s with 5.0.0 (four recent full runs; the step took 14–27s).
-- **6.1.0 recheck on the same commit:** `press verify` output is identical to 6.0.2, and `press rebrand` gives the same child tree.
+- **6.1.0 recheck on the same commit:** `press verify` output is identical to 6.0.2, and `press rebrand` gives the same child tree. The CI job took 25s in one run, with 2s for the `press verify` step.
+- **ARM64 Linux (Ubuntu 24.04 VM on Apple Silicon):** `just setup`, `just press-verify`, the `pre-push` job, the live acceptance test, and the `new-ts-project` skill's steps 4–6 all pass with 6.1.0. 6.0.2 fails to install there.
 
 ### Decisions
 
@@ -48,4 +49,4 @@ adds prebuilt Linux ARM64 packages and changes only packaging and release files.
 - [x] [P16-T02] Update the pin in `.github/workflows/press-verify.yml`, `Justfile`, and `scripts/guard.sh`.
 - [x] [P16-T03] Update `README.md`, `docs/`, and `.claude/skills/new-ts-project/`, and add `smorinlabs/template-press-rs` to `keep_names`.
 - [x] [P16-T04] Pass `press-verify` and `bootstrap-acceptance` in CI (PR #137) and record the `press-verify` job time against the 24–37s baseline.
-- [~] [P16-T05] Move to 6.1.0, remove the Linux ARM64 workarounds, and test on ARM64 Linux.
+- [x] [P16-T05] Move to 6.1.0, remove the Linux ARM64 workarounds, and test on ARM64 Linux.
