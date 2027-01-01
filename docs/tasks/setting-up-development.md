@@ -164,9 +164,9 @@ fresh repository with `press rebrand`:
 2. Verify tools, preview the plan, and apply the rebrand:
 
    ```bash
-   uvx --from template-press==6.0.2 press check-tools --target .
-   uvx --from template-press==6.0.2 press rebrand --target . --config ../press-answers.toml --dry-run
-   uvx --from template-press==6.0.2 press rebrand --target . --config ../press-answers.toml
+   uvx --from template-press==6.1.0 press check-tools --target .
+   uvx --from template-press==6.1.0 press rebrand --target . --config ../press-answers.toml --dry-run
+   uvx --from template-press==6.1.0 press rebrand --target . --config ../press-answers.toml
    ```
 
    This rewrites all identity surfaces (including workspace packages, CLI binary
@@ -174,27 +174,16 @@ fresh repository with `press rebrand`:
    versions to `0.1.0`, regenerates `pnpm-lock.yaml`, removes template-only
    files, and keeps `.github/workflows/difftree-pr-comment.yml` intact.
 
-   On Linux ARM64, see [Linux ARM64](#linux-arm64) first.
+   On Windows ARM64, see [Windows ARM64](#windows-arm64) first.
 
 3. **Node.js version floor**: update `.nvmrc` and the `engines`
    field in `package.json` together if you need a different Node floor
    than `>=24`. (The `devEngines.packageManager` entry was removed in favor
    of the `packageManager` field + `.npmrc` enforcement, D-035.)
 
-### Linux ARM64
+### Windows ARM64
 
-`template-press` 6.0.2 is a compiled binary with prebuilt packages for macOS
-(x86_64, ARM64), Linux x86_64, and Windows x64 only. On Linux ARM64
-(including Docker, Dev Containers, and Linux VMs on Apple Silicon) `uvx`
-fails with "no wheels with a matching platform tag", and npm has no build
-either. Run the press commands on a supported machine, or build the binary
-with a Rust toolchain and replace `uvx --from template-press==6.0.2 press`
-with `press`:
-
-```bash
-cargo install --locked template-press-cli --version 6.0.2
-```
-
-The rest of the setup (`make bootstrap`, `just setup`, `just all`) does not
-use `template-press`. Without `press`, the `pre-push` hook skips its
-`press-verify` job on Linux ARM64 with a message; CI still runs the check.
+`template-press` 6.1.0 has prebuilt packages for macOS and Linux (x86_64 and
+ARM64) and Windows x64, but none for Windows ARM64. There, `uvx` fails with
+"no wheels with a matching platform tag". Run the press commands on a supported
+machine.

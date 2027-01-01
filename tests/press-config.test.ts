@@ -150,13 +150,13 @@ describe('template-press configuration contract', () => {
     expect(parsed.permissions).toEqual({});
     expect(parsed.jobs['press-verify']).toBeDefined();
     expect(raw).toMatch(/astral-sh\/setup-uv@[0-9a-f]{40}\s*#\s*v\d/);
-    expect(raw).toContain('uvx --from template-press==6.0.2 press verify');
+    expect(raw).toContain('uvx --from template-press==6.1.0 press verify');
     expect(raw).not.toContain('04769b24b7b5665d8932cac3a6c1ac876b8a98bb');
   });
 
-  it('runs Justfile press-verify via PyPI template-press==6.0.2 without the old SHA pin', () => {
+  it('runs Justfile press-verify via PyPI template-press==6.1.0 without the old SHA pin', () => {
     const justfile = readText('Justfile');
-    expect(justfile).toContain('uvx --from template-press==6.0.2 press verify');
+    expect(justfile).toContain('uvx --from template-press==6.1.0 press verify');
     expect(justfile).not.toContain('04769b24b7b5665d8932cac3a6c1ac876b8a98bb');
   });
 
@@ -169,39 +169,21 @@ describe('template-press configuration contract', () => {
         'pre-push': { jobs: { name: string; run: string }[] };
       }
     )['pre-push'].jobs.find((job) => job.name === 'press-verify')!.run;
-    const pinned = 'uvx --from template-press==6.0.2 press verify\n';
+    const pinned = 'uvx --from template-press==6.1.0 press verify\n';
 
     it('ignores a globally installed press of any other version', () => {
       expect(runWithStubs(recipe, { platform: 'Darwin arm64' }).stdout).toBe(pinned);
       expect(runWithStubs(recipe, { platform: 'Linux x86_64', pressVersion: '5.0.0' }).stdout).toBe(
         pinned
       );
-      expect(runWithStubs(recipe, { platform: 'Linux x86_64', pressVersion: '6.0.2' }).stdout).toBe(
+      expect(runWithStubs(recipe, { platform: 'Linux x86_64', pressVersion: '6.1.0' }).stdout).toBe(
         'global press verify\n'
       );
     });
 
-    it('fails with install guidance on Linux ARM64, where no 6.0.2 wheel exists', () => {
-      const res = runWithStubs(recipe, { platform: 'Linux aarch64' });
-      expect(res.status).toBe(1);
-      expect(res.stdout).toBe('');
-      expect(res.stderr).toContain('cargo install --locked template-press-cli --version 6.0.2');
-      const built = runWithStubs(recipe, { platform: 'Linux aarch64', pressVersion: '6.0.2' });
-      expect(built.stdout).toBe('global press verify\n');
-    });
-
-    it('lets the pre-push hook skip only on Linux ARM64 without press', () => {
-      const skipped = runWithStubs(hook, { platform: 'Linux aarch64' });
-      expect(skipped.status).toBe(0);
-      expect(skipped.stdout).toBe('');
-      expect(skipped.stderr).toContain('press-verify skipped');
-      for (const env of [
-        { platform: 'Linux aarch64', pressVersion: '6.0.2' },
-        { platform: 'Linux x86_64' },
-        { platform: 'Darwin arm64' },
-      ]) {
-        expect(runWithStubs(hook, env).stdout).toBe('just press-verify\n');
-      }
+    it('uses the pinned uvx route on Linux ARM64, like every other platform', () => {
+      expect(runWithStubs(recipe, { platform: 'Linux aarch64' }).stdout).toBe(pinned);
+      expect(hook).toBe('just press-verify');
     });
   });
 

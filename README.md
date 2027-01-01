@@ -76,9 +76,9 @@ cp press/press-answers.example.toml ../press-answers.toml
 # cli_name, display_name, owner, author, and email.
 
 # 2. Preview and apply the rebrand with template-press (requires uv)
-uvx --from template-press==6.0.2 press check-tools --target .
-uvx --from template-press==6.0.2 press rebrand --target . --config ../press-answers.toml --dry-run
-uvx --from template-press==6.0.2 press rebrand --target . --config ../press-answers.toml
+uvx --from template-press==6.1.0 press check-tools --target .
+uvx --from template-press==6.1.0 press rebrand --target . --config ../press-answers.toml --dry-run
+uvx --from template-press==6.1.0 press rebrand --target . --config ../press-answers.toml
 
 # 3. Bootstrap, install dependencies/hooks, and verify every quality gate
 make bootstrap  # Level 1: ensure node >=24, pnpm 10, and just are installed
@@ -86,10 +86,9 @@ just setup      # Level 2: install pinned analyzers, pnpm install, git hooks, ch
 just all        # every quality gate: format-check, lint, boundaries, shell/workflow, editorconfig, cspell, typecheck, test
 ```
 
-`template-press` 6.0.2 is a compiled binary with prebuilt packages for macOS
-(x86_64, ARM64), Linux x86_64, and Windows x64. On **Linux ARM64** (including
-Docker and Dev Containers on Apple Silicon) the `uvx` commands in step 2 fail;
-see [Linux ARM64](./docs/tasks/setting-up-development.md#linux-arm64).
+`template-press` has prebuilt packages for macOS and Linux (x86_64 and ARM64) and
+Windows x64. Windows ARM64 has none; see
+[Windows ARM64](./docs/tasks/setting-up-development.md#windows-arm64).
 
 Optional first-class environments are also provided out of the box:
 `mise install` ([`mise.toml`](./mise.toml)), `flox activate`
