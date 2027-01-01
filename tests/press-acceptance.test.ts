@@ -29,7 +29,7 @@ import { describe, expect, it } from 'vitest';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 const RUN_ACCEPTANCE = process.env['PRESS_ACCEPTANCE'] === '1';
-const TEMPLATE_PRESS_SPEC = 'template-press==6.1.0';
+const TEMPLATE_PRESS_SPEC = 'template-press==7.0.0';
 
 const DEST_IDENTITY = {
   package_name: 'harbor_sample',

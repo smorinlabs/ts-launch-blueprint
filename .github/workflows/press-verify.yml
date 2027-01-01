@@ -148,8 +148,8 @@ jobs:
         with:
           github-token: ${{ github.token }}
 
-      # Pinned to PyPI template-press==6.1.0 (providing Node targets,
+      # Pinned to PyPI template-press==7.0.0 (providing Node targets,
       # pnpm-lock.yaml exemption, and [rules] keep_names).
       - name: Run press verify
         if: ${{ steps.gate.outputs.run == 'true' }}
-        run: uvx --from template-press==6.1.0 press verify
+        run: uvx --from template-press==7.0.0 press verify
