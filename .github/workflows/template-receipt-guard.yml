@@ -1,7 +1,7 @@
 # TEMPLATE-ONLY (press-removed in pressed child repositories): a press receipt
 # committed to the template itself would disarm every child repository's guard.
-# This lives apart from press-verify.yml so that workflow ships to child
-# repositories with no template-only logic.
+# This lives apart from press-verify.yml, which stays in child repositories made
+# with `press rebrand --keep-press`, so that workflow has no template-only logic.
 name: template-receipt-guard
 
 on:

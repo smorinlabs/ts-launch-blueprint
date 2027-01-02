@@ -339,9 +339,9 @@ secret you need (`gh secret set NAME -R <owner>/<repo>`):
 ## Press verification (template only)
 
 `.github/workflows/press-verify.yml` and `just press-verify` check that the
-template still presses cleanly. In the template, also require the `press-verify`
-status check on `main`. A new project has none of them, because press removes
-itself.
+template still presses cleanly. In the template, and in a project made with
+`press rebrand --keep-press`, also require the `press-verify` status check on
+`main`. Other new projects have none of them, because press removes itself.
 
 <!-- press:template-only end -->
 
