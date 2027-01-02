@@ -67,6 +67,7 @@ describe('new-ts-project bootstrap skill (P07)', () => {
     );
     expect(skillText).toContain('uvx --from "$press_spec" press rebrand');
     expect(skillText).not.toMatch(/template-press==\d/);
+    expect(skillText).toContain('the `bootstrap_*` variables and `press_spec`');
     expect(skillText).toContain('make bootstrap');
     expect(skillText).toContain('just setup');
     expect(skillText).toContain('pnpm exec oxfmt');
