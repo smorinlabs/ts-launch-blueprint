@@ -161,7 +161,9 @@ fresh repository with `press rebrand`:
    to `../press-answers.toml`) and fill in your destination identity
    (`package_name`, `repo_name`, `app_name`, `cli_name`, `display_name`,
    `owner`, `author`, and `email`).
-2. Verify tools, preview the plan, and apply the rebrand:
+2. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) for
+   `uvx`. Verify tools and review the preview before applying the rebrand in
+   the same shell.
 
    ```bash
    press_release=$(uvx --prerelease disallow --from template-press@latest press --version)

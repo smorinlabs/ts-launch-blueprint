@@ -7,10 +7,10 @@ how releases happen.
 
 ## Prerequisites
 
-This template only assumes you have `git` and a shell. Everything else
-— Node.js, pnpm, and `just` — is checked (and, where possible, installed)
-for you by the bootstrap `Makefile`, or provisioned via `mise`, `flox`, or a
-VS Code Dev Container.
+Start with Git, a shell and Make. The bootstrap Makefile checks Node.js,
+pnpm and `just`. For project creation in step 7, install
+[uv](https://docs.astral.sh/uv/getting-started/installation/) and confirm
+`uvx --version` works. The rebrand commands use `uvx` to select Press.
 
 ## Steps
 
