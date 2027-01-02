@@ -76,7 +76,7 @@ cp press/press-answers.example.toml ../press-answers.toml
 # cli_name, display_name, owner, author, and email.
 
 # 2. Preview and apply the rebrand with template-press (requires uv)
-press_release=$(uvx --prerelease disallow --from template-press@latest press --version)
+press_release=$(uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press<8' press --version)
 printf '%s\n' "$press_release"
 press_spec="template-press==${press_release#press }"
 uvx --from "$press_spec" press check-tools --target .

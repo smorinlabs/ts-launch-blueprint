@@ -166,7 +166,7 @@ fresh repository with `press rebrand`:
    the same shell.
 
    ```bash
-   press_release=$(uvx --prerelease disallow --from template-press@latest press --version)
+   press_release=$(uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press<8' press --version)
    printf '%s\n' "$press_release"
    press_spec="template-press==${press_release#press }"
    uvx --from "$press_spec" press check-tools --target .

@@ -425,7 +425,11 @@ onboarding from day one.
 ### External `template-press` + `press-verify` + fork guard
 
 **What** — `press/press-source.toml`, `press/press-rules.toml`, and
-`press/stubs/` drive rebranding with the latest stable Press release.
+`press/stubs/` drive rebranding with the newest stable Press release below version 8.
+The limit exists because `template-press` 8.0.0 is a breaking release that this
+template does not support yet; the template's 8.0.0 update removes it. The `uvx`
+commands pass `--isolated`, which ignores an installed `template-press` tool, and
+`--refresh-package`, which rechecks PyPI instead of trusting uv's cache.
 Generated projects keep a fixed version for their own CI. `press-verify.yml`
 guards against identity leaks, and `scripts/guard.sh` prevents accidental builds
 from un-pressed forks while silencing itself once `press/press-receipt.toml` is

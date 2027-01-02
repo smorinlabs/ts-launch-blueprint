@@ -155,7 +155,7 @@ Supply all eight keys: the blueprint declares all eight in
 this file outside the target through the receipt check in step 6. It is
 operator input, not a project artifact.
 
-### 4. Check tools and select the latest stable Press release
+### 4. Check tools and select the newest stable Press release below version 8
 
 All remaining commands run from `<target-dir>`. Ensure the Level 1 base
 toolchain (`node` >=24, `pnpm` 10, and `just`) is present before running
@@ -168,7 +168,7 @@ make check || make bootstrap
 node --version
 pnpm --version
 just --version
-press_release=$(uvx --prerelease disallow --from template-press@latest press --version)
+press_release=$(uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press<8' press --version)
 printf '%s\n' "$press_release"
 press_spec="template-press==${press_release#press }"
 uvx --from "$press_spec" press check-tools --target .

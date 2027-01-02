@@ -130,7 +130,17 @@ function pressCommand(): [string, string[]] {
   // Resolve once so a release during the run cannot change the plan after preview.
   const version = runOrThrow(
     'uvx',
-    ['--prerelease', 'disallow', '--from', 'template-press@latest', 'press', '--version'],
+    [
+      '--prerelease',
+      'disallow',
+      '--isolated',
+      '--refresh-package',
+      'template-press',
+      '--from',
+      'template-press<8',
+      'press',
+      '--version',
+    ],
     REPO_ROOT
   ).trim();
   const match = /^press (\d+\.\d+\.\d+)$/.exec(version);
