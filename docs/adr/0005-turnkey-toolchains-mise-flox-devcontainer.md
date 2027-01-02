@@ -22,7 +22,7 @@ with optional **turnkey `mise`, `flox`, and VS Code DevContainer** configs:
   build/test tasks.
 - `Justfile` is the **single command surface** for Level 2 setup (`just setup`),
   quality gates (`just all`, `just coverage`, `just pack-check`,
-  `just docs-check`, `just press-verify`), builds (`just build`), and local
+  `just docs-check`), builds (`just build`), and local
   runtime (`just run`, `just api`, `just web`), invoked both locally and in CI.
 - `mise.toml`, `.flox/env/manifest.toml`, and `.devcontainer/` provide optional
   one-command reproducible toolchains.

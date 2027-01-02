@@ -155,7 +155,7 @@ Supply all eight keys: the blueprint declares all eight in
 this file outside the target through the receipt check in step 6. It is
 operator input, not a project artifact.
 
-### 4. Check tools and select the newest stable Press release below version 8
+### 4. Check tools and select the newest stable Press 8 release
 
 All remaining commands run from `<target-dir>`. Ensure the Level 1 base
 toolchain (`node` >=24, `pnpm` 10, and `just`) is present before running
@@ -168,15 +168,16 @@ make check || make bootstrap
 node --version
 pnpm --version
 just --version
-press_release=$(uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press<8' press --version)
+press_release=$(uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press>=8,<9' press --version)
 printf '%s\n' "$press_release"
 press_spec="template-press==${press_release#press }"
 uvx --from "$press_spec" press check-tools --target .
 git status --short
 ```
 
-Keep `press_spec` in this shell through verification so preview and apply use
-the same release. A generated project keeps its own fixed version for later CI.
+Keep `press_spec` in this shell so preview and apply use the same release. The
+limit below version 9 exists because the next major version may need template
+changes.
 
 Require Node 24+, pnpm 10, `just`, and a successful tool check. The working
 tree must still be clean. If `mise` blocks an untrusted configuration, inspect
@@ -243,7 +244,7 @@ just all
 just docs-check
 just build
 just pack-check
-uvx --from "$press_spec" press verify --target .
+grep -q '^self_removed = true' press/press-receipt.toml
 test -f apps/web/dist/index.html
 node apps/cli/dist/cli.js --help
 test "$(just version)" = "<cli_name> 0.1.0"

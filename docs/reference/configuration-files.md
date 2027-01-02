@@ -169,7 +169,7 @@ package.json `prepare` script). Runs `shellcheck` + `actionlint` +
 `editorconfig-checker` + `cspell` + `pnpm-lock-check` + `format` +
 `check-large-files` + `lint` + `boundaries` + `typecheck` sequentially on
 `pre-commit`, `commitlint` on `commit-msg`, and `gitleaks-range` +
-`press-verify` + default-ON non-live tests and typecheck on `pre-push`
+default-ON non-live tests and typecheck on `pre-push`
 (`scripts/pre-push-tests.sh`; escape hatch `TS_PROJECTS_PREPUSH_TESTS=0` or
 `LEFTHOOK_EXCLUDE=test`). See
 [lefthook.yml](https://github.com/smorinlabs/ts-launch-blueprint/blob/main/lefthook.yml)

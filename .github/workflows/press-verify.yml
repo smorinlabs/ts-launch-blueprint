@@ -2,9 +2,9 @@
 # and scans for surviving source identity. Any added identity-bearing file that
 # presses dirty fails this check (exit 1); config errors exit 2.
 #
-# This workflow deliberately SHIPS to pressed child repositories — a child repo
-# is itself a valid press target, and this is its drift guard too. It carries
-# NO identity literals by design; the template-only receipt guard lives in
+# Press removes this workflow from a new project, together with itself. A
+# project made with `press rebrand --keep-press` keeps it, as its own drift
+# guard. It carries NO identity literals by design; the receipt guard lives in
 # template-receipt-guard.yml, which the press removes in child repositories.
 name: press-verify
 
@@ -152,8 +152,9 @@ jobs:
         if: ${{ steps.gate.outputs.run == 'true' }}
         run: |
           set -euo pipefail
-          # Rebranding removes this workflow marker. Generated projects keep their fixed release.
+          # `press rebrand --keep-press` removes the file named below and keeps this workflow. Such
+          # a project uses its fixed release. The next major version may need template changes.
           if [ -f .github/workflows/bootstrap-acceptance.yml ]; then
-            exec uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press<8' press verify
+            exec uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press>=8,<9' press verify
           fi
           uvx --from template-press==7.1.0 press verify

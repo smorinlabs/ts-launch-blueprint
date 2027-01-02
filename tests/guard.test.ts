@@ -75,7 +75,7 @@ describe.skipIf(process.platform === 'win32')('scripts/guard.sh fork guard', () 
       expect(res.status).toBe(1);
       expect(res.stdout).toBe('');
       expect(res.stderr).toContain('blocked');
-      expect(res.stderr.match(/--from 'template-press<8'/g)).toHaveLength(1);
+      expect(res.stderr.match(/--from 'template-press>=8,<9'/g)).toHaveLength(1);
       expect(res.stderr).toContain('press_spec="template-press==${press_release#press }"');
       const apply =
         'uvx --from "$press_spec" press rebrand --target . --config ../press-answers.toml';

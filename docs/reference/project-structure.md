@@ -25,7 +25,7 @@ ts-launch-blueprint/
 ├── .github/                        # GitHub Actions workflows, issue/PR templates, policies
 ├── .oss-scanner/                   # Offline OSS Scanner Dockerfile & threat model (blueprint-only)
 ├── assets/images/logos/            # Branded TS logo artwork (blueprint-only; removed on press)
-├── press/                          # template-press source identity, rules, and reset stubs
+├── press/                          # template-press names and the record of their origin
 ├── scripts/                        # Setup, check, contract, container, and guard scripts
 ├── Justfile                        # Command surface (build/test/lint/release/...)
 ├── Makefile                        # Bootstrap: check-deps / install-node / install-just
@@ -41,7 +41,7 @@ ts-launch-blueprint/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/              # Issue templates (feature/docs/bug) + config.yml
 │   ├── codeql/                      # Advanced CodeQL configuration (security-extended)
-│   ├── workflows/                   # CI, CodeQL, dependency/secret scans, press-verify, release, publish
+│   ├── workflows/                   # CI, CodeQL, dependency/secret scans, release, publish
 │   ├── actionlint.yaml              # Actionlint runner labels, vars, and path suppressions
 │   ├── CODEOWNERS                   # Repository code ownership
 │   ├── CODE_OF_CONDUCT.md
@@ -55,7 +55,7 @@ ts-launch-blueprint/
 ├── .devcontainer/                   # VS Code Dev Container configuration
 ├── .flox/                           # Flox environment manifest
 ├── .greptile/                       # Greptile reviewer config
-├── press/                           # template-press config (press-source.toml, press-rules.toml, stubs/)
+├── press/                           # template-press config (names, and the template's rules and stubs)
 ├── docs/                            # Flattened CommonMark documentation tree (D-023)
 │   ├── about/                       # Project context, philosophy, architecture, design decisions
 │   ├── adr/                         # Retained Architecture Decision Records (ADRs)
@@ -223,15 +223,15 @@ All documentation, as plain CommonMark/GFM (no Sphinx, no MyST — see
 ### `.github/`
 
 GitHub Actions workflows (CI, CodeQL, dependency review, difftree PR comments,
-`press-verify`, release-please, publish) and community files (issue templates,
+release-please, publish) and community files (issue templates,
 PR template, CODE_OF_CONDUCT, CONTRIBUTING, SECURITY, dependabot, FUNDING).
 
 ### `press/`
 
 `template-press` configuration: `press-source.toml` (current repository
-identity), `press-rules.toml` (language declaration, `keep_names`, replace/edit/
-regenerate/reset/remove rules), `press-answers.example.toml`, and `stubs/` for
-files reset on stamp. Stamped child repositories also carry `press-receipt.toml`.
+identity) and, in the template only, the rules, the example answers, and the
+stubs for files reset on stamp. Stamped child repositories carry
+`press-receipt.toml` instead, because press removes itself.
 
 ### `Justfile`
 

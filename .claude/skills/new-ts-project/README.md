@@ -42,16 +42,16 @@ the template exits the skill without introducing a separate minimal-setup mode.
 
 ## Bootstrap contract
 
-| Area          | Required behavior                                                                                                                                                               |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Toolchain     | Node.js 24+, pnpm 10, `just`; generated project version `0.1.0`                                                                                                                 |
-| Press engine  | Newest stable `template-press` below version 8 via `uvx`, selected once for the whole run (see SKILL.md step 4)                                                                 |
-| Identity      | All 8 `[identity]` keys (`package_name`, `repo_name`, `app_name`, `cli_name`, `author`, `email`, `owner`, `display_name`)                                                       |
-| Input         | Answers file outside the target; the clean-tree guard stays enabled                                                                                                             |
-| Order         | Check base tools (`make check` / `make bootstrap`), check press tools, preview cleanup, clean, preview rebrand, apply, `just setup`, `oxfmt`, validate                          |
-| Validation    | `just all`, `just docs-check`, `just build` (including `apps/web`), `just pack-check`, `press verify`, CLI `--help` / `--version`, and `scripts/smoke-api.sh` against built API |
-| Delivery      | Initialization branch and pull request with validation evidence                                                                                                                 |
-| Ongoing setup | Generated `docs/PROJECT_SETUP.md` (`docs/POST_INIT.md`) and `docs/RELEASE.md` hold setup and release steps                                                                      |
+| Area          | Required behavior                                                                                                                                               |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Toolchain     | Node.js 24+, pnpm 10, `just`; generated project version `0.1.0`                                                                                                 |
+| Press engine  | Newest stable `template-press` 8 via `uvx`, selected once for the whole run (see SKILL.md step 4)                                                               |
+| Identity      | All 8 `[identity]` keys (`package_name`, `repo_name`, `app_name`, `cli_name`, `author`, `email`, `owner`, `display_name`)                                       |
+| Input         | Answers file outside the target; the clean-tree guard stays enabled                                                                                             |
+| Order         | Check base tools (`make check` / `make bootstrap`), check press tools, preview cleanup, clean, preview rebrand, apply, `just setup`, `oxfmt`, validate          |
+| Validation    | `just all`, `just docs-check`, `just build` (including `apps/web`), `just pack-check`, CLI `--help` / `--version`, and `scripts/smoke-api.sh` against built API |
+| Delivery      | Initialization branch and pull request with validation evidence                                                                                                 |
+| Ongoing setup | Generated `docs/PROJECT_SETUP.md` (`docs/POST_INIT.md`) and `docs/RELEASE.md` hold setup and release steps                                                      |
 
 The template's declared edits reset initial versions before lock regeneration.
 Declared resets and removals retire template history and maintenance content.

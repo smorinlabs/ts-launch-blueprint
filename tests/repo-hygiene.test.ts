@@ -197,15 +197,17 @@ describe('lefthook configuration (D-020(6), P05)', () => {
     expect(largeFiles.run).toContain('docs/assets/');
   });
 
-  it('pre-push includes press-verify and default-ON test gate with use_stdin replay (ADR 0019)', () => {
+  it('pre-push includes the default-ON test gate with use_stdin replay (ADR 0019)', () => {
     const jobs = lefthook['pre-push'].jobs as Array<{
       name: string;
       run: string;
       use_stdin?: boolean;
     }>;
+    // press:template-only start
     const pressVerify = jobs.find((job) => job.name === 'press-verify');
     expect(pressVerify).toBeDefined();
     expect(pressVerify!.run).toContain('just press-verify');
+    // press:template-only end
 
     const testJob = jobs.find((job) => job.name === 'test');
     expect(testJob).toBeDefined();
@@ -1231,7 +1233,9 @@ describe('slim PR CI, merge_group, concurrency, and parallel Justfile (P03)', ()
   const mergeGroupWorkflows = [
     'ci.yml',
     'codeql.yml',
+    // press:template-only start
     'press-verify.yml',
+    // press:template-only end
     ...(isPressedChild ? [] : ['template-receipt-guard.yml']),
   ];
 
@@ -1239,7 +1243,9 @@ describe('slim PR CI, merge_group, concurrency, and parallel Justfile (P03)', ()
     'ci.yml',
     'codeql.yml',
     'dependency-review.yml',
+    // press:template-only start
     'press-verify.yml',
+    // press:template-only end
     ...(isPressedChild ? [] : ['template-receipt-guard.yml']),
   ];
 
@@ -1470,7 +1476,9 @@ describe('turnkey toolchains: mise, flox, and devcontainer (P06)', () => {
     expect(tools.gh).toBeDefined();
     expect(tools.make).toBeDefined();
     expect(tools.bun).toBe('1.3.14');
+    // press:template-only start
     expect(tools.uv).toBeDefined();
+    // press:template-only end
 
     for (const excluded of [
       'codespell',
@@ -1525,7 +1533,9 @@ describe('turnkey toolchains: mise, flox, and devcontainer (P06)', () => {
     expect(install['gh.pkg-path']).toBe('gh');
     expect(install['gnumake.pkg-path']).toBe('gnumake');
     expect(install['bun.pkg-path']).toBe('bun');
+    // press:template-only start
     expect(install['uv.pkg-path']).toBe('uv');
+    // press:template-only end
 
     const installKeys = Object.keys(install);
     for (const excluded of ['codespell', 'taplo', 'yamlfmt', 'ruff', 'lefthook']) {
@@ -1803,7 +1813,9 @@ describe('P12-TS01: AI readiness hub and vendor rule retirement (P12)', () => {
       'just coverage',
       'just pack-check',
       'just docs-check',
+      // press:template-only start
       'just press-verify',
+      // press:template-only end
       'just api',
       'just web',
       'required_review_thread_resolution',
@@ -2430,7 +2442,9 @@ describe('fork guard & bootstrap acceptance workflow (P07)', () => {
       'typecheck',
       'check-deps',
       'debug-info',
+      // press:template-only start
       'press-verify',
+      // press:template-only end
       'clean',
     ]) {
       const headerMatch = justfile.match(new RegExp(`^@?${unblocked}[^:\\n]*:(.*)$`, 'm'));
@@ -2747,16 +2761,22 @@ describe('P13 M6 security, community docs, actionlint, logos & badges contract',
     expect(structure).toContain('projects.list');
     expect(structure).toContain('projects.get');
 
+    const removedWorkflows = [
+      'bootstrap-acceptance.yml',
+      'template-receipt-guard.yml',
+      'update-contributors.yml',
+    ];
+    // press:template-only start
     const rulesToml = readFileSync(join(REPO_ROOT, 'press', 'press-rules.toml'), 'utf8');
-    const removeBlocks = rulesToml.split(/^\[\[remove\]\]/m).slice(1);
-    const removedWorkflows = removeBlocks
+    const removeRules = rulesToml
+      .split(/^\[\[remove\]\]/m)
+      .slice(1)
       .map((block) => block.split(/^\[/m)[0] ?? block)
       .map((block) => block.match(/^\s*file\s*=\s*"\.github\/workflows\/([^"]+)"/m)?.[1])
       .filter((name): name is string => name !== undefined);
-    expect(removedWorkflows).toHaveLength(3);
-    expect(new Set(removedWorkflows)).toEqual(
-      new Set(['bootstrap-acceptance.yml', 'template-receipt-guard.yml', 'update-contributors.yml'])
-    );
+    expect(removeRules).toHaveLength(3);
+    expect(new Set(removeRules)).toEqual(new Set(removedWorkflows));
+    // press:template-only end
 
     const optionalOrgWorkflows = ['audit-triage.yml', 'claude.yml', 'claude-code-review.yml'];
     const blueprintOnlyLines = usingCiCd

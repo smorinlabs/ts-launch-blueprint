@@ -218,7 +218,7 @@ configuration drift between hooks, workflows, and docs.
 (`commitlint`), `pre-commit` (`oxfmt`, `oxlint`, `depcruise`, `shellcheck`,
 `actionlint`, `editorconfig-checker`, `cspell`, `pnpm-lock-check`,
 `check-large-files`, `gitleaks`, `tsc --noEmit`), and `pre-push`
-(`gitleaks-range`, `press-verify`, default-ON `test` + `typecheck` with strict
+(`gitleaks-range`, default-ON `test` + `typecheck` with strict
 docs-only fast-skip and `TS_PROJECTS_PREPUSH_TESTS=0` / `LEFTHOOK_EXCLUDE=test`
 escape hatches). Fast diff-based inner-loop testing runs via
 `just test-changed [base]`.
@@ -422,22 +422,21 @@ onboarding from day one.
 
 ## 18. Template / rebrand system
 
-### External `template-press` + `press-verify` + fork guard
+### External `template-press` + fork guard
 
-**What** — `press/press-source.toml`, `press/press-rules.toml`, and
-`press/stubs/` drive rebranding with the newest stable Press release below version 8.
-The limit exists because `template-press` 8.0.0 is a breaking release that this
-template does not support yet; the template's 8.0.0 update removes it. The `uvx`
-commands pass `--isolated`, which ignores an installed `template-press` tool, and
-`--refresh-package`, which rechecks PyPI instead of trusting uv's cache.
-Generated projects keep a fixed version for their own CI. `press-verify.yml`
-guards against identity leaks, and `scripts/guard.sh` prevents accidental builds
+**What** — `press/press-source.toml` and the template's rules and stubs drive
+rebranding with the newest stable `template-press` 8 release. The limit below
+version 9 exists because the next major version may need template changes. The
+`uvx` commands pass `--isolated`, which ignores an installed `template-press`
+tool, and `--refresh-package`, which rechecks PyPI instead of trusting uv's
+cache. A template-only CI check guards against identity leaks. Press then
+removes itself from the new project, and `scripts/guard.sh` prevents accidental builds
 from un-pressed forks while silencing itself once `press/press-receipt.toml` is
 present.
 **Why** — keeps template identity changes automated, repeatable, and verified in
 CI (`tests/press-acceptance.test.ts`).
 **Value** — single-command project stamping with cryptographic receipt tracking.
-**Refs** — `press/press-rules.toml`, `scripts/guard.sh`, [ADR 0016](../adr/0016-canonical-agents-md-and-plain-markdown-docs.md).
+**Refs** — `scripts/guard.sh`, [ADR 0016](../adr/0016-canonical-agents-md-and-plain-markdown-docs.md).
 
 ---
 

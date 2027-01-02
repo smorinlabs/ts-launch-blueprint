@@ -34,7 +34,6 @@ import { parse } from 'yaml';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 const RUN_ACCEPTANCE = process.env['PRESS_ACCEPTANCE'] === '1';
-const CHILD_PRESS_SPEC = 'template-press==7.1.0';
 
 interface Identity {
   package_name: string;
@@ -137,7 +136,7 @@ function pressCommand(): [string, string[]] {
       '--refresh-package',
       'template-press',
       '--from',
-      'template-press<8',
+      'template-press>=8,<9',
       'press',
       '--version',
     ],
@@ -320,12 +319,10 @@ async function pressAndExerciseChild(identity: Identity): Promise<void> {
     // 2. Receipt and refreshed press-source.toml.
     const receipt = readFileSync(join(target, 'press', 'press-receipt.toml'), 'utf8');
     expect(receipt).toContain('verified = true');
+    expect(receipt).toContain('self_removed = true');
     expect(receipt).toContain('"smorinlabs/difftree-action"');
     expect(receipt).toContain('"smorinlabs/template-press"');
     expect(receipt).toContain('"smorinlabs/template-press-rs"');
-    expect(
-      readFileSync(join(target, 'docs', 'tasks', 'setting-up-development.md'), 'utf8')
-    ).toContain('https://github.com/smorinlabs/template-press-rs');
 
     const refreshedSource = readFileSync(join(target, 'press', 'press-source.toml'), 'utf8');
     expect(refreshedSource).toContain(`repo_name = "${identity.repo_name}"`);
@@ -343,10 +340,7 @@ async function pressAndExerciseChild(identity: Identity): Promise<void> {
     expect(childDifftree).toBe(sourceDifftree);
     expect(childDifftree).toContain('uses: smorinlabs/difftree-action@');
 
-    // 4. press-verify.yml and fork guard ship intact; template-only files are removed.
-    expect(
-      readFileSync(join(target, '.github', 'workflows', 'press-verify.yml'), 'utf8')
-    ).toContain(CHILD_PRESS_SPEC);
+    // 4. The fork guard ships intact; template-only files and press itself are removed.
     expect(statSync(join(target, 'scripts', 'guard.sh')).isFile()).toBe(true);
     expect(statSync(join(target, 'tests', 'guard.test.ts')).isFile()).toBe(true);
 
@@ -364,13 +358,18 @@ async function pressAndExerciseChild(identity: Identity): Promise<void> {
       'projects',
       'assets/images/logos',
       '.oss-scanner',
+      '.github/workflows/press-verify.yml',
+      'press/press-answers.example.toml',
+      'press/press-rules.toml',
+      'press/stubs',
+      'tests/press-rules.test.ts',
     ]) {
       expect(existsSync(join(target, removed)), `expected removed: ${removed}`).toBe(false);
     }
 
     const agentsSkillDir = join(target, '.agents', 'skills', 'new-ts-project');
     const retiredStubText = readFileSync(
-      join(target, 'press', 'stubs', 'retired-bootstrap.md'),
+      join(REPO_ROOT, 'press', 'stubs', 'retired-bootstrap.md'),
       'utf8'
     );
     const isSkillDir = process.platform === 'win32' ? true : statSync(agentsSkillDir).isDirectory();
@@ -435,7 +434,7 @@ async function pressAndExerciseChild(identity: Identity): Promise<void> {
       ['docs/tutorials/full-project-setup.md', 'press/stubs/application-setup.md'],
     ] as const) {
       expect(readFileSync(join(target, page), 'utf8')).toBe(
-        readFileSync(join(target, stub), 'utf8')
+        readFileSync(join(REPO_ROOT, stub), 'utf8')
       );
     }
 
@@ -482,7 +481,7 @@ async function pressAndExerciseChild(identity: Identity): Promise<void> {
 
     // 8. Child repository verifies frozen lockfile, runs just setup, formats,
     // passes every quality gate, docs-check, build (including web), CLI --version,
-    // live API HTTP smoke test, and press verify!
+    // live API HTTP smoke test!
     runOrThrow('pnpm', ['install', '--frozen-lockfile', '--prefer-offline'], target);
     runOrThrow('just', ['setup'], target);
     runOrThrow('pnpm', ['exec', 'oxfmt'], target);
@@ -498,8 +497,6 @@ async function pressAndExerciseChild(identity: Identity): Promise<void> {
     expect(existsSync(join(target, 'apps/cli/dist/cli.js'))).toBe(true);
     expect(runOrThrow('just', ['version'], target).trim()).toBe(`${identity.cli_name} 0.1.0`);
     await smokeTestBuiltApi(target);
-    runPress(['verify', '--target', '.']);
-    runOrThrow('uvx', ['--from', CHILD_PRESS_SPEC, 'press', 'verify'], target);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

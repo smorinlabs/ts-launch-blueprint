@@ -33,7 +33,7 @@ Hooks fire automatically:
 
 - **commit-msg**: `commitlint` validates Conventional Commit format and `100/200/200` line limits.
 - **pre-commit**: `oxfmt`, `oxlint`, boundary checks, `shellcheck`, `actionlint`, `editorconfig-checker`, `cspell`, `pnpm-lock-check`, `check-large-files`, `gitleaks`, and `tsc --noEmit`.
-- **pre-push**: `gitleaks` range scan and `just press-verify` (plus `just test` when `TS_PROJECTS_PREPUSH_TESTS=1`).
+- **pre-push**: `gitleaks` range scan (plus `just test` when `TS_PROJECTS_PREPUSH_TESTS=1`).
 
 To run a manual secret scan: `just check-gitleaks` (or `bash scripts/check-gitleaks.sh --staged` / `--range`).
 

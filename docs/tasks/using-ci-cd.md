@@ -15,14 +15,13 @@ The repository ships the following workflows under `.github/workflows/`:
 | Dependency review         | `dependency-review.yml`       | pull requests targeting `main`                                |
 | Difftree PR Comment       | `difftree-pr-comment.yml`     | pull requests (`opened`, `reopened`, `synchronize`, `edited`) |
 | Manual PR Security Review | `manual-pr-security-scan.yml` | `workflow_dispatch` (manual)                                  |
-| Press Verify              | `press-verify.yml`            | pull requests, `merge_group`, push to `main`                  |
 | Publish                   | `publish.yml`                 | `v*` tag push, `workflow_dispatch` (from a `v*` tag)          |
 | Publish Container         | `publish-container.yml`       | `release: [published]`                                        |
 | Release Please            | `release-please.yml`          | push to `main`, `workflow_dispatch`                           |
 | Secret Scan               | `secret-scan.yml`             | push to `main`, pull requests                                 |
 
 - **Optional / env-or-secret-gated org workflows** (shipped in stamped child repositories, inert unless configured; see [Project Setup](../PROJECT_SETUP.md) and [ADR 0015](../adr/0015-security-scanning-and-optional-org-automation.md)): `audit-triage.yml` (weekly Muse triage; requires `vars.MUSE_CI_ENABLED == 'true'` and `META_MUSE_CI_API_KEY`), `claude.yml` (`@claude` mentions; auto-skips when `CLAUDE_CODE_OAUTH_TOKEN` is unset), and `claude-code-review.yml` (automated PR review; auto-skips when `CLAUDE_CODE_OAUTH_TOKEN` is unset).
-- **Blueprint-only maintenance workflows** (removed on `press rebrand` via `press/press-rules.toml`): `bootstrap-acceptance.yml`, `template-receipt-guard.yml`, and `update-contributors.yml`.
+- **Blueprint-only maintenance workflows** (removed on `press rebrand` by the template's rules): `bootstrap-acceptance.yml`, `template-receipt-guard.yml`, and `update-contributors.yml`.
 
 ### CI (`ci.yml`)
 
@@ -65,11 +64,19 @@ Runs on every push to `main` (plus manual re-trigger). Watches Conventional Comm
 
 ### Difftree PR Comment (`difftree-pr-comment.yml`)
 
-Posts an ASCII diff-tree summary of each pull request's changes as a single self-updating PR comment using `smorinlabs/difftree-action` (SHA-pinned). Retained intact in stamped child repositories via `[rules] keep_names = ["smorinlabs/difftree-action"]` in `press/press-rules.toml`.
+Posts an ASCII diff-tree summary of each pull request's changes as a single self-updating PR comment using `smorinlabs/difftree-action` (SHA-pinned). Retained intact in stamped child repositories via `[rules] keep_names = ["smorinlabs/difftree-action"]` in the template's rules.
+
+<!-- press:template-only start -->
 
 ### Press Verify (`press-verify.yml`)
 
-Runs `template-press`'s hermetic `press verify` check on pull requests, `merge_group`, and pushes to `main`. In the blueprint repository, `bootstrap-acceptance.yml`, `template-receipt-guard.yml`, and `update-contributors.yml` run additional template-only acceptance and governance checks (removed on `press rebrand`).
+Runs `template-press`'s hermetic `press verify` check on pull requests, `merge_group`, and pushes to `main`. Run it locally with `just press-verify`.
+
+<!-- press:template-only end -->
+
+### Maintenance workflows
+
+In the blueprint repository, `bootstrap-acceptance.yml`, `template-receipt-guard.yml`, and `update-contributors.yml` run additional template-only acceptance and governance checks (removed on `press rebrand`).
 
 ## Running the Gates Locally
 
@@ -83,7 +90,6 @@ just docs-check        # node scripts/check-links.mjs README.md docs
 just build             # tsdown/Vite build (packages/core + apps/*)
 just pack-check        # packages/core + apps/cli publint, attw, tarball install + smoke tests
 just audit             # pnpm audit --audit-level=high
-just press-verify      # template-press verification
 pnpm exec lefthook run pre-commit --all-files
 ```
 
