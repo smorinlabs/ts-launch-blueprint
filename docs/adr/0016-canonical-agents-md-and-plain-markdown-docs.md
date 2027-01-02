@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-28
 - **Deciders:** Maintainers (`Q10.A`, `D-023`, `D-024(5)`)
-- **Related:** `AGENTS.md`, `CLAUDE.md`, `docs/docs.md`, `press/press-rules.toml`, `scripts/check-links.mjs`
+- **Related:** `AGENTS.md`, `CLAUDE.md`, `docs/docs.md`, `scripts/check-links.mjs`
 
 ## Context
 
@@ -25,11 +25,11 @@ three standards:
 - **Plain CommonMark/GFM `docs/` (`D-023`):** Documentation uses standard
   `.md` files validated offline by `scripts/check-links.mjs` (`just docs-check`),
   with optional `just docs-api` (TypeDoc) and zero Sphinx/RTD build steps.
-- **`template-press` lifecycle:** `press/press-rules.toml` rewrites identity
-  tokens, resets template-framing stubs (`README.md`, `PROJECTS.md`,
-  `docs/POST_INIT.md`, `.github/SECURITY.md`), removes template-only files
-  (`docs/port/`, `projects/`, bootstrap skill), and ships `press-verify.yml`
-  plus `scripts/guard.sh` for ongoing fork safety.
+- **`template-press` lifecycle:** the template's rules rewrite identity
+  tokens, reset template-framing stubs (`README.md`, `PROJECTS.md`,
+  `docs/POST_INIT.md`, `.github/SECURITY.md`), remove template-only files
+  (`docs/port/`, `projects/`, bootstrap skill), and keep
+  `scripts/guard.sh` for ongoing fork safety.
 
 ## Consequences
 

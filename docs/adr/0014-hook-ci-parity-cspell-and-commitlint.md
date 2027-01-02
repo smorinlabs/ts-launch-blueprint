@@ -20,7 +20,7 @@ We will align local hooks and CI around Node-native tooling (`lefthook` +
 - **`lefthook.yml`** mirrors CI gates across `pre-commit` (oxfmt, oxlint,
   depcruise, shellcheck, actionlint, editorconfig-checker, cspell,
   pnpm-lock-check, check-large-files, gitleaks, `tsc --noEmit`), `commit-msg`
-  (commitlint), and `pre-push` (`gitleaks-range`, `press-verify`, opt-in tests).
+  (commitlint), and `pre-push` (`gitleaks-range`, opt-in tests).
 - **`cspell`** (`cspell.json`) replaces Python `codespell` (`Q9.A`).
 - **`commitlint`** (`Q9.A`) uses `100/200/200` header/body/footer limits for
   humans (matching `.gitmessage`) and `commitlint.dependabot.config.mjs` for

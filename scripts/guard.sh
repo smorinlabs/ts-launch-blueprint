@@ -4,8 +4,8 @@
 #   guard.sh block  → Tier 2: full message + exit 1
 #
 # Warns/blocks clones still wearing the template's identity. It survives
-# child generation because it protects FORKS at runtime, while `press verify`
-# protects the TEMPLATE in CI — different jobs.
+# child generation because it protects FORKS at runtime; the template has its
+# own check in CI — different jobs.
 #
 # Shared skip conditions (any one of them silences both modes):
 #   1. press/press-receipt.toml exists   → stamped by template-press
@@ -75,8 +75,8 @@ case "$mode" in
   carries the ts-launch-blueprint identity (package name, repo name,
   CLI command, copyright holder, URLs).
 
-  Select the newest stable Press below version 8 once in this shell. Stop if any command fails.
-      press_release=$(uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press<8' press --version)
+  Select the newest stable Press 8 once in this shell. Stop if any command fails.
+      press_release=$(uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press>=8,<9' press --version)
       press_spec="template-press==${press_release#press }"
       uvx --from "$press_spec" press rebrand --target . --config ../press-answers.toml --dry-run
 

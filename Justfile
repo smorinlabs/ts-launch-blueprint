@@ -983,22 +983,24 @@ api-image: _guard
     echo "Checking spelling..."
     pnpm exec cspell lint --no-progress .
 
-# Run template-press hermetic self-press verification (requires press 7.1.0 or uvx).
+# press:template-only start
+# Run template-press hermetic self-press verification (requires press 8.0.0 or uvx).
 [group('dev'), group('workflow')]
 press-verify:
     #!/usr/bin/env sh
     set -eu
     # Use a global press only at the pinned version; an older one is ignored.
-    if [ "$(press --version 2>/dev/null || true)" = "press 7.1.0" ]; then
+    if [ "$(press --version 2>/dev/null || true)" = "press 8.0.0" ]; then
         exec press verify
     fi
     if command -v uvx >/dev/null 2>&1; then
-        exec uvx --from template-press==7.1.0 press verify
+        exec uvx --from template-press==8.0.0 press verify
     else
-        printf "{{YELLOW}}press 7.1.0 or uvx is not installed{{NC}} — install uv (https://docs.astral.sh/uv/) or template-press 7.1.0 to run press verify\n" >&2
+        printf "{{YELLOW}}press 8.0.0 or uvx is not installed{{NC}} — install uv (https://docs.astral.sh/uv/) or template-press 8.0.0 to run press verify\n" >&2
         exit 1
     fi
 
+# press:template-only end
 # Run local CI parity checks for the current OS (override via LOCAL_CI_OS_OVERRIDE=Linux|Darwin; pass --dry-run to preview).
 [group('workflow')]
 [positional-arguments]
@@ -1037,10 +1039,12 @@ ci-local *args:
                 missing=1
             fi
         done
+        # press:template-only start
         if ! command -v press >/dev/null 2>&1 && ! command -v uvx >/dev/null 2>&1; then
             echo "FAIL: missing 'press' or 'uvx' for press-verify — install uv (https://docs.astral.sh/uv/)" >&2
             missing=1
         fi
+        # press:template-only end
         if [ "${missing}" -ne 0 ]; then
             echo "Run 'make bootstrap && just setup' (or just install-shell-tools install-editorconfig-checker install-gitleaks)." >&2
             exit 1
@@ -1069,7 +1073,9 @@ ci-local *args:
     else
         echo "[ci-local] SKIP (verify-commits): origin/main ref unavailable"
     fi
+    # press:template-only start
     run_step "just press-verify"
+    # press:template-only end
     run_step "just build"
     if [ "${target_os}" = "linux" ]; then
         run_step "just coverage"

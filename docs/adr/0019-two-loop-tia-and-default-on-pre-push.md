@@ -72,7 +72,7 @@ We adopt a **zero-dependency Two-Loop testing contract** (superseding the opt-in
    - Flips `pre-push` tests from opt-in (`:-0`) to **default ON**
      (`TS_PROJECTS_PREPUSH_TESTS:-1`), running `just test` and
      `sh scripts/typecheck.sh` in parallel with `gitleaks-range` and
-     `press-verify` (excluding Playwright `just test-web-e2e` and live
+     the template's press check (excluding Playwright `just test-web-e2e` and live
      `PRESS_ACCEPTANCE=1`).
    - Uses `use_stdin: true` (replayed by `lefthook 2.x` alongside
      `gitleaks-range`) to inspect pushed ref tuples, skip deleted refs, and
@@ -81,7 +81,7 @@ We adopt a **zero-dependency Two-Loop testing contract** (superseding the opt-in
      docs so local pushes never skip contract checks).
    - Preserves targeted escape hatches (`TS_PROJECTS_PREPUSH_TESTS=0 git push`
      or `LEFTHOOK_EXCLUDE=test git push`) that keep `gitleaks-range` and
-     `press-verify` running rather than encouraging `--no-verify`.
+     the template's press check running rather than encouraging `--no-verify`.
 
 ## Consequences
 
@@ -92,7 +92,7 @@ We adopt a **zero-dependency Two-Loop testing contract** (superseding the opt-in
     ~0.45s on untracked new tests (~24× faster), and ~0.10s on docs-only edits
     (~109× faster).
   - Pre-push catches broken tests and type errors locally before CI while adding
-    only ~4s marginal wall time alongside existing `just press-verify` (~8.6s).
+    only ~4s marginal wall time alongside the template's press check (~8.6s).
   - Zero new runtime or dev dependencies added (`package.json` and
     `pnpm-lock.yaml` unchanged).
 - **Negative / trade-offs:**

@@ -106,7 +106,6 @@ repo-hygiene scaffolding.
 | Docs link check / TypeDoc | `just docs-check` / `just docs-api` (optional)                                                                                    |
 | Hook suite & commits      | `just hooks-run` (`just pre-commit-run`), `just verify-commits`, `just ci`                                                        |
 | Security & hygiene checks | `just check-gitleaks`, `just audit`, `just check-shell`, `just check-workflows`, `just check-editorconfig`, `just check-spelling` |
-| Press drift guard         | `just press-verify`                                                                                                               |
 | Toolchain / release info  | `just check-deps`, `just debug-info`, `just release-status`, `just contributors`, `just clean`                                    |
 
 ## Verification Flow Before Commit/PR
@@ -116,23 +115,30 @@ repo-hygiene scaffolding.
    `setup-hooks`, git hooks are silent no-ops; verify with `make hook-check`).
 2. **Quality & packaging gates**: run `just all`, `just coverage`,
    `just pack-check`, and `just docs-check`.
-3. **Press conformance** (enforced by `.github/workflows/press-verify.yml`): any
-   added or renamed file carrying an identity token (`ts-launch-blueprint`,
-   `ts_launch_blueprint`, `ts-projects`, `TS_PROJECTS`, author/owner names,
-   `TS Launch Blueprint`) must press cleanly via default rewrites or
-   `press/press-rules.toml`. Verify locally with `just press-verify`.
-4. **Stage + commit** (lefthook hooks in `lefthook.yml`, or verify commits via
+3. **Stage + commit** (lefthook hooks in `lefthook.yml`, or verify commits via
    `just verify-commits`):
    - `commit-msg`: `commitlint`.
    - `pre-commit`: `shellcheck`, `actionlint`, `editorconfig-checker`, `cspell`,
      `pnpm-lock-check`, `format` (`stage_fixed`), `check-large-files` (1 MB
      outside `docs/assets/`), `lint`, `boundaries`, `typecheck`, `gitleaks`
      (skipped when `CI=true`).
-   - `pre-push`: `gitleaks-range`, `press-verify`, and default-ON non-live tests
+   - `pre-push`: `gitleaks-range` and default-ON non-live tests
      - typecheck (`scripts/pre-push-tests.sh`, strict docs-only fast-skip;
        escape hatch `TS_PROJECTS_PREPUSH_TESTS=0` or `LEFTHOOK_EXCLUDE=test`,
        keeping `gitleaks-range` active).
        Hooks mirror CI; CI is the authority.
+
+<!-- press:template-only start -->
+
+## Press conformance (template only)
+
+`.github/workflows/press-verify.yml` and the `pre-push` hook enforce this. Any
+added or renamed file carrying an identity token (`ts-launch-blueprint`,
+`ts_launch_blueprint`, `ts-projects`, `TS_PROJECTS`, author/owner names,
+`TS Launch Blueprint`) must press cleanly via default rewrites or
+`press/press-rules.toml`. Verify locally with `just press-verify`.
+
+<!-- press:template-only end -->
 
 ## Pull Request Review Comments — MERGE GUARD (hard, enforced)
 

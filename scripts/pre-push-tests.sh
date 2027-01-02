@@ -2,7 +2,7 @@
 # Outer Loop pre-push test + typecheck gate (ADR 0019).
 # Default ON (TS_PROJECTS_PREPUSH_TESTS:-1). Fast-skips strictly unpinned
 # docs-only pushes and branch deletions via git pre-push stdin ref tuples.
-# Escape hatches (both keep gitleaks-range and press-verify active):
+# Escape hatches (both keep the other pre-push jobs active):
 #   TS_PROJECTS_PREPUSH_TESTS=0 git push
 #   LEFTHOOK_EXCLUDE=test git push
 
@@ -12,7 +12,7 @@ ZERO_OID_RE='^0+$'
 HEX_OID_RE='^[0-9a-fA-F]{40,64}$'
 
 if [ "${TS_PROJECTS_PREPUSH_TESTS:-1}" != "1" ]; then
-  echo "pre-push tests skipped (TS_PROJECTS_PREPUSH_TESTS=${TS_PROJECTS_PREPUSH_TESTS:-0}; gitleaks-range and press-verify remain active)"
+  echo "pre-push tests skipped (TS_PROJECTS_PREPUSH_TESTS=${TS_PROJECTS_PREPUSH_TESTS:-0}; gitleaks-range and the other pre-push jobs remain active)"
   exit 0
 fi
 

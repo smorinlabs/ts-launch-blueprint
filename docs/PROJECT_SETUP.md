@@ -27,7 +27,7 @@ in [§2](#2-checks--configuration).
 - [ ] **Pre-commit / pre-push hooks** (lefthook: `oxfmt`, `oxlint`,
       `depcruise`, `shellcheck`, `actionlint`, `editorconfig-checker`, `cspell`,
       `pnpm-lock-check`, `check-large-files`, `gitleaks`, `tsc --noEmit`,
-      `commitlint`, `press-verify`) — _Default: on._ File: `lefthook.yml`. Remove
+      `commitlint`) — _Default: on._ File: `lefthook.yml`. Remove
       the file to disable local hooks.
 - [ ] **Conventional Commits enforcement** (`commitlint`) — _Default: on
       (runs inside `ci.yml:static` and local `commit-msg` hook)._ Files:
@@ -40,9 +40,7 @@ in [§2](#2-checks--configuration).
       disabling, remove the `large-files` entry from `.github/workflows/ci.yml`)._
 - [ ] **Difftree PR comments** — _Default: on._ File:
       `.github/workflows/difftree-pr-comment.yml` (retained verbatim via
-      `keep_names` in `press/press-rules.toml`).
-- [ ] **Press drift verification** — _Default: on._ File:
-      `.github/workflows/press-verify.yml`.
+      the template's `keep_names` rule).
 
 ### Security (recommended: keep)
 
@@ -120,9 +118,6 @@ in [§2](#2-checks--configuration).
   `scripts/guard.sh`, invoked eagerly by `Justfile` (`_blueprint_notice` and
   `_guard`). Do **not** delete it — `just` evaluates it at parse time, so
   removing the file breaks every recipe. It stays silent in a pressed project.
-- **Press verify** — `.github/workflows/press-verify.yml` and
-  `just press-verify` remain active in pressed repositories as their own
-  rebrand drift guard.
 
 ---
 
@@ -189,8 +184,7 @@ Under **Settings**:
 
 - [ ] **Branch protection** on `main`: require status checks anchored on the
       aggregate gates — `ci-ok` (all of `ci.yml`, including `commitlint`,
-      large-file guard, and API contract checks) and `press-verify` (the
-      rebrand drift guard). Avoid listing individual `ci.yml` jobs (`static`,
+      large-file guard, and API contract checks). Avoid listing individual `ci.yml` jobs (`static`,
       OS test matrix, `pack-check`, `web-e2e`): `ci-ok` subsumes them and its
       `needs:` list is versioned in-repo, so job renames never desync settings.
       Full command in [§3.6](#36-branch-protection).
@@ -289,7 +283,7 @@ secret you need (`gh secret set NAME -R <owner>/<repo>`):
 ### 3.6 Branch protection
 
 - [ ] **Protect `main`** · _repo setting_ — require aggregate status checks
-      (`ci-ok`, `press-verify`):
+      (`ci-ok`):
   - Check: `gh api /repos/<owner>/<repo>/branches/main/protection --jq '.required_pull_request_reviews, .required_status_checks.contexts' 2>/dev/null || echo "unprotected"`
   - Set:
 
@@ -299,8 +293,7 @@ secret you need (`gh secret set NAME -R <owner>/<repo>`):
       "required_status_checks": {
         "strict": false,
         "contexts": [
-          "ci-ok",
-          "press-verify"
+          "ci-ok"
         ]
       },
       "enforce_admins": false,
@@ -341,6 +334,17 @@ secret you need (`gh secret set NAME -R <owner>/<repo>`):
 
 ---
 
+<!-- press:template-only start -->
+
+## Press verification (template only)
+
+`.github/workflows/press-verify.yml` and `just press-verify` check that the
+template still presses cleanly. In the template, and in a project made with
+`press rebrand --keep-press`, also require the `press-verify` status check on
+`main`. Other new projects have none of them, because press removes itself.
+
+<!-- press:template-only end -->
+
 ## Verify local setup
 
 After bootstrap formatting has completed, verify the repository locally:
@@ -351,7 +355,6 @@ just all
 just docs-check
 just build
 just pack-check
-just press-verify
 ```
 
 Use `pnpm install --frozen-lockfile` inside each additional Git worktree. Do not

@@ -1,7 +1,7 @@
 # `new-ts-project` Agent Skill
 
 Use the `new-ts-project` skill to instantiate a new repository from this
-blueprint, rebrand it with the newest stable `template-press` below version 8, run `just setup` and every
+blueprint, rebrand it with the newest stable `template-press` 8, run `just setup` and every
 validation gate, and open an initialization pull request.
 
 - Skill installation, invocation, and bootstrap contract:

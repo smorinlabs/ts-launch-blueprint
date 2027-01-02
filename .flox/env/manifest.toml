@@ -22,7 +22,9 @@ editorconfig-checker.pkg-path = "editorconfig-checker"
 gh.pkg-path = "gh"
 gnumake.pkg-path = "gnumake"
 bun.pkg-path = "bun" # optional advisory dev/test lane (D-036; ci.yml pins 1.3.14)
+# press:template-only start
 uv.pkg-path = "uv" # optional; required only for `just press-verify`
+# press:template-only end
 
 [options]
 systems = ["aarch64-darwin", "x86_64-linux", "aarch64-linux", "x86_64-darwin"]

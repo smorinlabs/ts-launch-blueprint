@@ -63,7 +63,7 @@ const WORKSPACE_SEED: Record<string, string> = {
   'lefthook.yml': 'pre-push:\n  parallel: true\n',
   '.oxlintrc.json': '{}\n',
   '.github/workflows/ci.yml': 'name: CI\n',
-  'press/press-rules.toml': '[rules]\n',
+  'press/press-source.toml': '[rules]\n',
   'scripts/guard.sh': '#!/usr/bin/env bash\nexit 0\n',
   'scripts/pre-push-tests.sh': '#!/usr/bin/env bash\nexit 0\n',
   'docs/api/contract.snapshot.json': '{}\n',
@@ -270,7 +270,7 @@ describe('scripts/test-changed.mjs (Inner Loop TIA)', () => {
         ['docs/adr/0019-sample.md', ['tests/repo-hygiene.test.ts']],
         ['.oxlintrc.json', ['tests/boundaries.test.ts', 'tests/repo-hygiene.test.ts']],
         [
-          'press/press-rules.toml',
+          'press/press-source.toml',
           [
             'tests/bootstrap-skill.test.ts',
             'tests/press-config.test.ts',

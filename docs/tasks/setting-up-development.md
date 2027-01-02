@@ -149,6 +149,14 @@ just pre-commit-run  # alias: just pc (CI mirror of lefthook pre-commit)
 just verify-commits  # commitlint over recent commits (default HEAD~10..HEAD)
 ```
 
+## Node.js version floor
+
+Update `.nvmrc` and the `engines`
+field in `package.json` together if you need a different Node floor
+than `>=24`. (The `devEngines.packageManager` entry was removed in favor
+of the `packageManager` field + `.npmrc` enforcement, D-035.)
+<!-- press:template-only start -->
+
 ## Customization for New Projects
 
 This repository is configured as a
@@ -166,7 +174,7 @@ fresh repository with `press rebrand`:
    the same shell.
 
    ```bash
-   press_release=$(uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press<8' press --version)
+   press_release=$(uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press>=8,<9' press --version)
    printf '%s\n' "$press_release"
    press_spec="template-press==${press_release#press }"
    uvx --from "$press_spec" press check-tools --target .
@@ -181,13 +189,10 @@ fresh repository with `press rebrand`:
 
    On Windows ARM64, see [Windows ARM64](#windows-arm64) first.
 
-3. **Node.js version floor**: update `.nvmrc` and the `engines`
-   field in `package.json` together if you need a different Node floor
-   than `>=24`. (The `devEngines.packageManager` entry was removed in favor
-   of the `packageManager` field + `.npmrc` enforcement, D-035.)
-
 ### Windows ARM64
 
 `template-press` has prebuilt packages for macOS and Linux (x86_64 and
 ARM64) and Windows x64, but none for Windows ARM64. The `uvx` commands are
 untested there, so run them on a supported machine.
+
+<!-- press:template-only end -->

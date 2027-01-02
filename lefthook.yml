@@ -119,7 +119,7 @@ commit-msg:
 # Outer Loop at the push boundary (ADR 0019, superseding D-020(3) opt-in):
 # full non-live test suite + typecheck run by default with a strict docs-only
 # fast-skip (Playwright `just test-web-e2e` and `PRESS_ACCEPTANCE=1` excluded).
-# Escape hatches (keep gitleaks-range and press-verify running):
+# Escape hatches (keep the other pre-push jobs running):
 #   TS_PROJECTS_PREPUSH_TESTS=0 git push
 #   LEFTHOOK_EXCLUDE=test git push
 pre-push:
@@ -128,8 +128,10 @@ pre-push:
     - name: gitleaks-range
       use_stdin: true
       run: bash scripts/check-gitleaks.sh --range
+    # press:template-only start
     - name: press-verify
       run: just press-verify
+    # press:template-only end
     - name: test
       use_stdin: true
       run: bash scripts/pre-push-tests.sh

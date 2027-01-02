@@ -436,14 +436,21 @@ function classifyAndPlan(repoRoot, files) {
     }
     if (file.startsWith('press/') || file === 'scripts/reset-version.mjs') {
       addIfExists(repoRoot, explicitTests, 'tests/press-config.test.ts');
+      // press:template-only start
+      addIfExists(repoRoot, explicitTests, 'tests/press-rules.test.ts');
+      // press:template-only end
       addIfExists(repoRoot, explicitTests, 'tests/bootstrap-skill.test.ts');
       addIfExists(repoRoot, explicitTests, 'tests/repo-hygiene.test.ts');
       continue;
     }
-    if (
-      file === '.github/workflows/difftree-pr-comment.yml' ||
-      file === '.github/workflows/press-verify.yml'
-    ) {
+    // press:template-only start
+    if (file === '.github/workflows/press-verify.yml') {
+      addIfExists(repoRoot, explicitTests, 'tests/press-rules.test.ts');
+      addIfExists(repoRoot, explicitTests, 'tests/repo-hygiene.test.ts');
+      continue;
+    }
+    // press:template-only end
+    if (file === '.github/workflows/difftree-pr-comment.yml') {
       addIfExists(repoRoot, explicitTests, 'tests/press-config.test.ts');
       addIfExists(repoRoot, explicitTests, 'tests/repo-hygiene.test.ts');
       continue;

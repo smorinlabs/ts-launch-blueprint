@@ -21,4 +21,6 @@ editorconfig-checker = "4.0.2" # matches scripts/install-editorconfig-checker.sh
 gh = "latest"
 make = "latest" # optional if system make is already installed
 bun = "1.3.14" # optional advisory dev/test lane (D-036; matches ci.yml)
+# press:template-only start
 uv = "latest" # optional; required only for `just press-verify`
+# press:template-only end

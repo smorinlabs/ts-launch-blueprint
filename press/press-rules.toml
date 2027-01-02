@@ -235,3 +235,25 @@ reason = "template-only OSS scanner container and threat model; child repositori
 [[remove]]
 dir = "assets/images/logos"
 reason = "template logo artwork; child repositories supply their own artwork"
+
+# Press removes itself from a new project. It deletes these files and cuts the
+# lines between `press:template-only` markers from the files in `blocks`.
+# `press rebrand --keep-press` keeps everything.
+[self_remove]
+files = [
+  ".github/workflows/press-verify.yml",
+  "press/press-answers.example.toml",
+  "tests/press-rules.test.ts",
+]
+blocks = [
+  ".flox/env/manifest.toml",
+  "AGENTS.md",
+  "Justfile",
+  "docs/PROJECT_SETUP.md",
+  "docs/tasks/setting-up-development.md",
+  "docs/tasks/using-ci-cd.md",
+  "lefthook.yml",
+  "mise.toml",
+  "scripts/test-changed.mjs",
+  "tests/repo-hygiene.test.ts",
+]
