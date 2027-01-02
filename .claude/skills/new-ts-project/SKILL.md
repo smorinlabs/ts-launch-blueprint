@@ -157,7 +157,7 @@ operator input, not a project artifact.
 
 All remaining commands run from `<target-dir>`. Ensure the Level 1 base
 toolchain (`node` >=24, `pnpm` 10, and `just`) is present before running
-`template-press==7.0.0`, because lockfile regeneration runs `pnpm install
+`template-press==7.1.0`, because lockfile regeneration runs `pnpm install
 --lockfile-only`:
 
 ```bash
@@ -166,16 +166,16 @@ make check || make bootstrap
 node --version
 pnpm --version
 just --version
-uvx --from template-press==7.0.0 press --version
-uvx --from template-press==7.0.0 press check-tools --target .
+uvx --from template-press==7.1.0 press --version
+uvx --from template-press==7.1.0 press check-tools --target .
 git status --short
 ```
 
-Require Node 24+, pnpm 10, `just`, and `template-press==7.0.0`. The working
+Require Node 24+, pnpm 10, `just`, and `template-press==7.1.0`. The working
 tree must still be clean. If `mise` blocks an untrusted configuration, inspect
 the new target's `mise.toml` and resolve trust before running its tools.
 
-Version 7.0.0 has no prebuilt package for Windows ARM64, and this procedure is
+Version 7.1.0 has no prebuilt package for Windows ARM64, and this procedure is
 untested there: run it on a supported machine.
 
 ### 5. Preview cleanup, clean, preview rebrand, then apply
@@ -184,15 +184,15 @@ Remove any ignored build, coverage, or copied package artifacts declared in
 `[[clean]]` before rebranding:
 
 ```bash
-uvx --from template-press==7.0.0 press clean --target . --show
+uvx --from template-press==7.1.0 press clean --target . --show
 ```
 
 Review and report the listed paths, then execute the declared cleanup and
 dry-run preview:
 
 ```bash
-uvx --from template-press==7.0.0 press clean --target .
-uvx --from template-press==7.0.0 press rebrand --target . \
+uvx --from template-press==7.1.0 press clean --target .
+uvx --from template-press==7.1.0 press rebrand --target . \
     --config "$bootstrap_answers" --dry-run
 ```
 
@@ -205,7 +205,7 @@ Show the plan summary and continue within the approved bootstrap scope. Pause
 only for unexpected changes that need a new decision.
 
 ```bash
-uvx --from template-press==7.0.0 press rebrand --target . --config "$bootstrap_answers"
+uvx --from template-press==7.1.0 press rebrand --target . --config "$bootstrap_answers"
 test -f press/press-receipt.toml
 ```
 
@@ -236,7 +236,7 @@ just all
 just docs-check
 just build
 just pack-check
-uvx --from template-press==7.0.0 press verify --target .
+uvx --from template-press==7.1.0 press verify --target .
 test -f apps/web/dist/index.html
 node apps/cli/dist/cli.js --help
 test "$(just version)" = "<cli_name> 0.1.0"
@@ -288,7 +288,7 @@ on an ephemeral or unoccupied local port (use another port if `8080` is busy):
 PORT=8080 LOG_LEVEL=silent node apps/api/dist/server.js &
 api_pid=$!
 trap 'kill -TERM "$api_pid" 2>/dev/null || true' EXIT
-sh scripts/smoke-api.sh http://127.0.0.1:8080 20
+sh scripts/smoke-api.sh http://127.1.0.1:8080 20
 kill -TERM "$api_pid"
 wait "$api_pid"
 trap - EXIT
