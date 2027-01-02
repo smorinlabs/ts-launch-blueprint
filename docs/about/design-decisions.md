@@ -422,10 +422,11 @@ onboarding from day one.
 
 ## 18. Template / rebrand system
 
-### External `template-press==7.1.0` + `press-verify` + fork guard
+### External `template-press` + `press-verify` + fork guard
 
 **What** — `press/press-source.toml`, `press/press-rules.toml`, and
-`press/stubs/` drive `template-press==7.1.0` rebranding; `press-verify.yml`
+`press/stubs/` drive rebranding with the latest stable Press release.
+Generated projects keep a fixed version for their own CI. `press-verify.yml`
 guards against identity leaks, and `scripts/guard.sh` prevents accidental builds
 from un-pressed forks while silencing itself once `press/press-receipt.toml` is
 present.

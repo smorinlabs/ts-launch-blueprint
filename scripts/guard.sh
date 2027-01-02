@@ -57,7 +57,7 @@ case "$mode" in
             # One-line banner. ALWAYS exit 0 — a non-zero exit from a `just`
             # `shell()` call aborts the recipe, which would turn Tier 1
             # into Tier 2.
-            printf >&2 "\033[33m⚠  blueprint un-initialized — rebrand with \`uvx --from template-press==7.1.0 press rebrand\` (see docs/tutorials/full-project-setup.md).\033[0m\n"
+            printf >&2 "\033[33m⚠  blueprint un-initialized — rebrand with \`uvx --prerelease disallow --from template-press@latest press rebrand\` (see docs/tutorials/full-project-setup.md).\033[0m\n"
         fi
         exit 0
         ;;
@@ -76,7 +76,7 @@ case "$mode" in
   CLI command, copyright holder, URLs).
 
   Run one of:
-      uvx --from template-press==7.1.0 press rebrand --target . --config ../press-answers.toml
+      uvx --prerelease disallow --from template-press@latest press rebrand --target . --config ../press-answers.toml
       (dry-run first: add --dry-run; see docs/tutorials/full-project-setup.md)
 
   Escape hatches:

@@ -76,9 +76,12 @@ cp press/press-answers.example.toml ../press-answers.toml
 # cli_name, display_name, owner, author, and email.
 
 # 2. Preview and apply the rebrand with template-press (requires uv)
-uvx --from template-press==7.1.0 press check-tools --target .
-uvx --from template-press==7.1.0 press rebrand --target . --config ../press-answers.toml --dry-run
-uvx --from template-press==7.1.0 press rebrand --target . --config ../press-answers.toml
+press_release=$(uvx --prerelease disallow --from template-press@latest press --version)
+printf '%s\n' "$press_release"
+press_spec="template-press==${press_release#press }"
+uvx --from "$press_spec" press check-tools --target .
+uvx --from "$press_spec" press rebrand --target . --config ../press-answers.toml --dry-run
+uvx --from "$press_spec" press rebrand --target . --config ../press-answers.toml
 
 # 3. Bootstrap, install dependencies/hooks, and verify every quality gate
 make bootstrap  # Level 1: ensure node >=24, pnpm 10, and just are installed

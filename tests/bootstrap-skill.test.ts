@@ -62,7 +62,11 @@ describe('new-ts-project bootstrap skill (P07)', () => {
     for (const key of identityKeys) {
       expect(skillText, `SKILL.md missing identity key ${key}`).toContain(`${key} = `);
     }
-    expect(skillText).toContain('uvx --from template-press==7.1.0 press');
+    expect(skillText).toContain(
+      'uvx --prerelease disallow --from template-press@latest press --version'
+    );
+    expect(skillText).toContain('uvx --from "$press_spec" press rebrand');
+    expect(skillText).not.toMatch(/template-press==\d/);
     expect(skillText).toContain('make bootstrap');
     expect(skillText).toContain('just setup');
     expect(skillText).toContain('pnpm exec oxfmt');
