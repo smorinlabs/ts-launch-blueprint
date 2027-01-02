@@ -120,7 +120,7 @@ environment variable prefixes in one verified pass:
 1. Copy `press/press-answers.example.toml` outside the repository and edit it
    with your destination identity.
 2. Follow the [rebrand commands](../tasks/setting-up-development.md#customization-for-new-projects)
-   to select the latest stable Press once, preview the plan and apply it.
+   to select the newest stable Press below version 8 once, preview the plan and apply it.
 3. Run `just all` and `just press-verify` to confirm every gate is green.
 
 See [Setting Up Development](../tasks/setting-up-development.md#customization-for-new-projects)

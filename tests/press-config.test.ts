@@ -151,7 +151,9 @@ describe('template-press configuration contract', () => {
     expect(parsed.jobs['press-verify']).toBeDefined();
     expect(raw).toMatch(/astral-sh\/setup-uv@[0-9a-f]{40}\s*#\s*v\d/);
     expect(raw).toContain('.github/workflows/bootstrap-acceptance.yml');
-    expect(raw).toContain('uvx --prerelease disallow --from template-press@latest press verify');
+    expect(raw).toContain(
+      "uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press<8' press verify"
+    );
     expect(raw).toContain('uvx --from template-press==7.1.0 press verify');
     expect(raw).not.toContain('04769b24b7b5665d8932cac3a6c1ac876b8a98bb');
   });
