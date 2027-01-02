@@ -157,4 +157,4 @@ jobs:
           if [ -f .github/workflows/bootstrap-acceptance.yml ]; then
             exec uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press>=8,<9' press verify
           fi
-          uvx --from template-press==7.1.0 press verify
+          uvx --from template-press==8.0.0 press verify

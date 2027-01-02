@@ -124,13 +124,13 @@ describe('template-press rules contract', () => {
     expect(raw).toContain(
       "uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press>=8,<9' press verify"
     );
-    expect(raw).toContain('uvx --from template-press==7.1.0 press verify');
+    expect(raw).toContain('uvx --from template-press==8.0.0 press verify');
     expect(raw).not.toContain('04769b24b7b5665d8932cac3a6c1ac876b8a98bb');
   });
 
-  it('runs Justfile press-verify via PyPI template-press==7.1.0 without the old SHA pin', () => {
+  it('runs Justfile press-verify via PyPI template-press==8.0.0 without the old SHA pin', () => {
     const justfile = readText('Justfile');
-    expect(justfile).toContain('uvx --from template-press==7.1.0 press verify');
+    expect(justfile).toContain('uvx --from template-press==8.0.0 press verify');
     expect(justfile).not.toContain('04769b24b7b5665d8932cac3a6c1ac876b8a98bb');
   });
 
@@ -143,14 +143,14 @@ describe('template-press rules contract', () => {
         'pre-push': { jobs: { name: string; run: string }[] };
       }
     )['pre-push'].jobs.find((job) => job.name === 'press-verify')!.run;
-    const pinned = 'uvx --from template-press==7.1.0 press verify\n';
+    const pinned = 'uvx --from template-press==8.0.0 press verify\n';
 
     it('ignores a globally installed press of any other version', () => {
       expect(runWithStubs(recipe, { platform: 'Darwin arm64' }).stdout).toBe(pinned);
       expect(runWithStubs(recipe, { platform: 'Linux x86_64', pressVersion: '5.0.0' }).stdout).toBe(
         pinned
       );
-      expect(runWithStubs(recipe, { platform: 'Linux x86_64', pressVersion: '7.1.0' }).stdout).toBe(
+      expect(runWithStubs(recipe, { platform: 'Linux x86_64', pressVersion: '8.0.0' }).stdout).toBe(
         'global press verify\n'
       );
     });
