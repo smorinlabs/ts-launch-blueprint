@@ -21,11 +21,11 @@ new project fails its own tests. CI must catch both.
 
 ### Name sets
 
-| Name set     | Shape                                                                      | State                                         |
-| ------------ | -------------------------------------------------------------------------- | --------------------------------------------- |
-| `same-shape` | `app_name` and `cli_name` differ only in the separator, as in the template | Full check in CI                              |
-| `unrelated`  | No name can be derived from another, and none is a dictionary word         | Full check in CI                              |
-| `one-word`   | Every name is the same word, the `new-ts-project` defaults for such a name | Not yet supported: needs template-press 7.1.0 |
+| Name set     | Shape                                                                      | State                                       |
+| ------------ | -------------------------------------------------------------------------- | ------------------------------------------- |
+| `same-shape` | `app_name` and `cli_name` differ only in the separator, as in the template | Full check in CI                            |
+| `unrelated`  | No name can be derived from another, and none is a dictionary word         | Full check in CI                            |
+| `one-word`   | Every name is the same word, the `new-ts-project` defaults for such a name | Full check in CI, from template-press 7.1.0 |
 
 ### Findings (2027-01-01, commit `2c02edf`, template-press 7.0.0)
 
@@ -40,5 +40,5 @@ new project fails its own tests. CI must catch both.
 - [x] [P17-T01] Write out the environment variable prefix instead of deriving it from the command name.
 - [x] [P17-T02] Make the spelling check accept the project's own names.
 - [x] [P17-T03] Run each name set in parallel and report one result that always exists.
-- [ ] [P17-T04] Make `bootstrap-acceptance` a required check, once the owner agrees.
-- [ ] [P17-T05] Move to template-press 7.1.0 and turn on `one-word`.
+- [x] [P17-T04] Make `bootstrap-acceptance` a required check (2027-01-01).
+- [x] [P17-T05] Move to template-press 7.1.0 and turn on `one-word`.

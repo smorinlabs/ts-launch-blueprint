@@ -164,9 +164,9 @@ fresh repository with `press rebrand`:
 2. Verify tools, preview the plan, and apply the rebrand:
 
    ```bash
-   uvx --from template-press==7.0.0 press check-tools --target .
-   uvx --from template-press==7.0.0 press rebrand --target . --config ../press-answers.toml --dry-run
-   uvx --from template-press==7.0.0 press rebrand --target . --config ../press-answers.toml
+   uvx --from template-press==7.1.0 press check-tools --target .
+   uvx --from template-press==7.1.0 press rebrand --target . --config ../press-answers.toml --dry-run
+   uvx --from template-press==7.1.0 press rebrand --target . --config ../press-answers.toml
    ```
 
    This rewrites all identity surfaces (including workspace packages, CLI binary
@@ -183,6 +183,6 @@ fresh repository with `press rebrand`:
 
 ### Windows ARM64
 
-`template-press` 7.0.0 has prebuilt packages for macOS and Linux (x86_64 and
+`template-press` 7.1.0 has prebuilt packages for macOS and Linux (x86_64 and
 ARM64) and Windows x64, but none for Windows ARM64. The `uvx` commands are
 untested there, so run them on a supported machine.

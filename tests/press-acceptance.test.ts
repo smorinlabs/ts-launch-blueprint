@@ -34,7 +34,7 @@ import { parse } from 'yaml';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 const RUN_ACCEPTANCE = process.env['PRESS_ACCEPTANCE'] === '1';
-const TEMPLATE_PRESS_SPEC = 'template-press==7.0.0';
+const TEMPLATE_PRESS_SPEC = 'template-press==7.1.0';
 
 interface Identity {
   package_name: string;
@@ -50,8 +50,6 @@ interface Identity {
 interface NameSet {
   id: string;
   identity: Identity;
-  /** First template-press release that can press this set; skipped until the pin reaches it. */
-  needsPress?: string;
 }
 
 const PERSON = {
@@ -97,21 +95,12 @@ const NAME_SETS: readonly NameSet[] = [
       cli_name: 'zephyr',
       display_name: 'Zephyr',
     },
-    needsPress: '7.1.0',
   },
 ];
 
 const REQUESTED_NAME_SET = process.env['PRESS_NAME_SET'];
 if (REQUESTED_NAME_SET !== undefined && !NAME_SETS.some((set) => set.id === REQUESTED_NAME_SET)) {
   throw new Error(`PRESS_NAME_SET names no known set: ${REQUESTED_NAME_SET}`);
-}
-
-function isWaiting(set: NameSet): boolean {
-  const pinned = TEMPLATE_PRESS_SPEC.split('==')[1] ?? '';
-  return (
-    set.needsPress !== undefined &&
-    pinned.localeCompare(set.needsPress, 'en', { numeric: true }) < 0
-  );
 }
 
 function runOrThrow(cmd: string, args: string[], cwd: string): string {
@@ -499,18 +488,9 @@ async function pressAndExerciseChild(identity: Identity): Promise<void> {
 describe.skipIf(!RUN_ACCEPTANCE)('live template-press acceptance', () => {
   for (const set of NAME_SETS) {
     if (REQUESTED_NAME_SET !== undefined && REQUESTED_NAME_SET !== set.id) continue;
-    // Naming a waiting set explicitly still runs it, to try an unreleased press.
-    const waiting = REQUESTED_NAME_SET === undefined && isWaiting(set);
-    const title = waiting
-      ? `NOT YET SUPPORTED: needs template-press ${set.needsPress}`
-      : 'stamps a child repo cleanly, preserves difftree-pr-comment.yml intact, and passes child gates';
-    it.skipIf(waiting)(
-      `[${set.id}] ${title}`,
-      async () => {
-        await expect(pressAndExerciseChild(set.identity)).resolves.toBeUndefined();
-      },
-      360_000
-    );
+    it(`[${set.id}] stamps a child repo cleanly, preserves difftree-pr-comment.yml intact, and passes child gates`, async () => {
+      await expect(pressAndExerciseChild(set.identity)).resolves.toBeUndefined();
+    }, 360_000);
   }
 });
 
@@ -553,17 +533,9 @@ describe('bootstrap-acceptance.yml as a required check', () => {
     expect(on['pull_request']).not.toHaveProperty('paths-ignore');
   });
 
-  it('runs every supported name set and lists every waiting one', () => {
+  it('runs every name set', () => {
     const { jobs } = readWorkflow();
-    expect(jobs['press']?.strategy?.matrix?.['name-set']).toEqual(
-      NAME_SETS.filter((set) => !isWaiting(set)).map((set) => set.id)
-    );
-    const gate = jobs['bootstrap-acceptance']?.steps.find((step) => step.id === 'gate');
-    expect(gate?.env?.['WAITING'] ?? '').toBe(
-      NAME_SETS.filter(isWaiting)
-        .map((set) => `${set.id} (needs template-press ${set.needsPress})`)
-        .join(', ')
-    );
+    expect(jobs['press']?.strategy?.matrix?.['name-set']).toEqual(NAME_SETS.map((set) => set.id));
   });
 
   it('reports one always-run result for the whole workflow', () => {
@@ -593,7 +565,6 @@ describe('bootstrap-acceptance.yml as a required check', () => {
           PLAN_RESULT: plan,
           RUN: run,
           PRESS_RESULT: press,
-          WAITING: 'one-word',
         },
       });
       expect(result).toMatchObject({ status });

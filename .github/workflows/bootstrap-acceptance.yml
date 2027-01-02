@@ -68,8 +68,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Must match the supported NAME_SETS in tests/press-acceptance.test.ts.
-        name-set: [same-shape, unrelated]
+        # Must match NAME_SETS in tests/press-acceptance.test.ts.
+        name-set: [same-shape, unrelated, one-word]
     runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
     permissions:
       contents: read
@@ -122,17 +122,12 @@ jobs:
           PLAN_RESULT: ${{ needs.plan.result }}
           RUN: ${{ needs.plan.outputs.run }}
           PRESS_RESULT: ${{ needs.press.result }}
-          WAITING: one-word (needs template-press 7.1.0)
         run: |
           set -euo pipefail
           echo "plan: $PLAN_RESULT, press needed: $RUN, press: $PRESS_RESULT" \
             | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ -n "$WAITING" ]; then
-            echo "::warning::Name sets not yet supported and not tested: $WAITING"
-            printf '\n**Not yet supported, not tested:** %s\n' "$WAITING" >> "$GITHUB_STEP_SUMMARY"
-          fi
           case "$PLAN_RESULT/$RUN/$PRESS_RESULT" in
-            success/true/success) echo "PASS: every supported name set was pressed, built and tested" ;;
+            success/true/success) echo "PASS: every name set was pressed, built and tested" ;;
             success/false/skipped) echo "PASS: no change can affect a press" ;;
             *) echo "FAIL: a real press failed or did not run" >&2; exit 1 ;;
           esac
