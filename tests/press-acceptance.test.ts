@@ -34,7 +34,7 @@ import { parse } from 'yaml';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 const RUN_ACCEPTANCE = process.env['PRESS_ACCEPTANCE'] === '1';
-const TEMPLATE_PRESS_SPEC = 'template-press==7.1.0';
+const CHILD_PRESS_SPEC = 'template-press==7.1.0';
 
 interface Identity {
   package_name: string;
@@ -127,7 +127,16 @@ function pressCommand(): [string, string[]] {
   if (localProject) {
     return ['uv', ['run', '--project', localProject, 'press']];
   }
-  return ['uvx', ['--from', TEMPLATE_PRESS_SPEC, 'press']];
+  // Resolve once so a release during the run cannot change the plan after preview.
+  const version = runOrThrow(
+    'uvx',
+    ['--prerelease', 'disallow', '--from', 'template-press@latest', 'press', '--version'],
+    REPO_ROOT
+  ).trim();
+  const match = /^press (\d+\.\d+\.\d+)$/.exec(version);
+  if (!match) throw new Error(`Unexpected Press version: ${version}`);
+  process.stdout.write(`Creating project with ${version}\n`);
+  return ['uvx', ['--from', `template-press==${match[1]}`, 'press']];
 }
 
 function collectFiles(dir: string, relBase = ''): string[] {
@@ -327,7 +336,7 @@ async function pressAndExerciseChild(identity: Identity): Promise<void> {
     // 4. press-verify.yml and fork guard ship intact; template-only files are removed.
     expect(
       readFileSync(join(target, '.github', 'workflows', 'press-verify.yml'), 'utf8')
-    ).toContain(TEMPLATE_PRESS_SPEC);
+    ).toContain(CHILD_PRESS_SPEC);
     expect(statSync(join(target, 'scripts', 'guard.sh')).isFile()).toBe(true);
     expect(statSync(join(target, 'tests', 'guard.test.ts')).isFile()).toBe(true);
 
@@ -480,6 +489,7 @@ async function pressAndExerciseChild(identity: Identity): Promise<void> {
     expect(runOrThrow('just', ['version'], target).trim()).toBe(`${identity.cli_name} 0.1.0`);
     await smokeTestBuiltApi(target);
     runPress(['verify', '--target', '.']);
+    runOrThrow('uvx', ['--from', CHILD_PRESS_SPEC, 'press', 'verify'], target);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

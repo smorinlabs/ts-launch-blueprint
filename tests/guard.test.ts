@@ -61,7 +61,7 @@ describe.skipIf(process.platform === 'win32')('scripts/guard.sh fork guard', () 
       expect(res.status).toBe(0);
       expect(res.stdout).toBe('');
       expect(res.stderr).toContain('rebrand');
-      expect(res.stderr).toContain('uvx --from template-press==7.1.0 press rebrand');
+      expect(res.stderr).toContain('the same stable Press release');
       expect(res.stderr).toContain('docs/tutorials/full-project-setup.md');
     } finally {
       rmSync(repo, { recursive: true, force: true });
@@ -75,6 +75,12 @@ describe.skipIf(process.platform === 'win32')('scripts/guard.sh fork guard', () 
       expect(res.status).toBe(1);
       expect(res.stdout).toBe('');
       expect(res.stderr).toContain('blocked');
+      expect(res.stderr.match(/template-press@latest/g)).toHaveLength(1);
+      expect(res.stderr).toContain('press_spec="template-press==${press_release#press }"');
+      const apply =
+        'uvx --from "$press_spec" press rebrand --target . --config ../press-answers.toml';
+      expect(res.stderr).toContain(`${apply} --dry-run`);
+      expect(res.stderr).toContain(`${apply}\n`);
       expect(res.stderr).toContain('ts-launch-blueprint');
       expect(res.stderr).toContain('docs/tutorials/full-project-setup.md');
     } finally {

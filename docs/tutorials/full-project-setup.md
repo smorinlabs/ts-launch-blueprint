@@ -7,10 +7,10 @@ how releases happen.
 
 ## Prerequisites
 
-This template only assumes you have `git` and a shell. Everything else
-— Node.js, pnpm, and `just` — is checked (and, where possible, installed)
-for you by the bootstrap `Makefile`, or provisioned via `mise`, `flox`, or a
-VS Code Dev Container.
+Start with Git, a shell and Make. The bootstrap Makefile checks Node.js,
+pnpm and `just`. For project creation in step 7, install
+[uv](https://docs.astral.sh/uv/getting-started/installation/) and confirm
+`uvx --version` works. The rebrand commands use `uvx` to select Press.
 
 ## Steps
 
@@ -119,8 +119,8 @@ environment variable prefixes in one verified pass:
 
 1. Copy `press/press-answers.example.toml` outside the repository and edit it
    with your destination identity.
-2. Run `press rebrand --target . --config ../press-answers.toml --dry-run` to
-   preview the plan, then run without `--dry-run` to apply it.
+2. Follow the [rebrand commands](../tasks/setting-up-development.md#customization-for-new-projects)
+   to select the latest stable Press once, preview the plan and apply it.
 3. Run `just all` and `just press-verify` to confirm every gate is green.
 
 See [Setting Up Development](../tasks/setting-up-development.md#customization-for-new-projects)

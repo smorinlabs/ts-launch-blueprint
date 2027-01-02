@@ -161,12 +161,17 @@ fresh repository with `press rebrand`:
    to `../press-answers.toml`) and fill in your destination identity
    (`package_name`, `repo_name`, `app_name`, `cli_name`, `display_name`,
    `owner`, `author`, and `email`).
-2. Verify tools, preview the plan, and apply the rebrand:
+2. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) for
+   `uvx`. Verify tools and review the preview before applying the rebrand in
+   the same shell.
 
    ```bash
-   uvx --from template-press==7.1.0 press check-tools --target .
-   uvx --from template-press==7.1.0 press rebrand --target . --config ../press-answers.toml --dry-run
-   uvx --from template-press==7.1.0 press rebrand --target . --config ../press-answers.toml
+   press_release=$(uvx --prerelease disallow --from template-press@latest press --version)
+   printf '%s\n' "$press_release"
+   press_spec="template-press==${press_release#press }"
+   uvx --from "$press_spec" press check-tools --target .
+   uvx --from "$press_spec" press rebrand --target . --config ../press-answers.toml --dry-run
+   uvx --from "$press_spec" press rebrand --target . --config ../press-answers.toml
    ```
 
    This rewrites all identity surfaces (including workspace packages, CLI binary
@@ -183,6 +188,6 @@ fresh repository with `press rebrand`:
 
 ### Windows ARM64
 
-`template-press` 7.1.0 has prebuilt packages for macOS and Linux (x86_64 and
+`template-press` has prebuilt packages for macOS and Linux (x86_64 and
 ARM64) and Windows x64, but none for Windows ARM64. The `uvx` commands are
 untested there, so run them on a supported machine.
