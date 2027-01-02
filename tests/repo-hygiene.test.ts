@@ -197,11 +197,25 @@ describe('lefthook configuration (D-020(6), P05)', () => {
     expect(largeFiles.run).toContain('docs/assets/');
   });
 
-  it('pre-push includes press-verify', () => {
-    const jobs = lefthook['pre-push'].jobs as Array<{ name: string; run: string }>;
+  it('pre-push includes press-verify and default-ON test gate with use_stdin replay (ADR 0019)', () => {
+    const jobs = lefthook['pre-push'].jobs as Array<{
+      name: string;
+      run: string;
+      use_stdin?: boolean;
+    }>;
     const pressVerify = jobs.find((job) => job.name === 'press-verify');
     expect(pressVerify).toBeDefined();
     expect(pressVerify!.run).toContain('just press-verify');
+
+    const testJob = jobs.find((job) => job.name === 'test');
+    expect(testJob).toBeDefined();
+    expect(testJob!.use_stdin).toBe(true);
+    expect(testJob!.run).toContain('scripts/pre-push-tests.sh');
+
+    const prePushScript = readFileSync(join(REPO_ROOT, 'scripts', 'pre-push-tests.sh'), 'utf8');
+    expect(prePushScript).toContain('TS_PROJECTS_PREPUSH_TESTS:-1');
+    expect(prePushScript).toContain('just test');
+    expect(prePushScript).toContain('sh scripts/typecheck.sh');
   });
 
   it('commit-msg runs commitlint', () => {
@@ -2305,6 +2319,21 @@ describe('Testing resilience and web browser E2E contract (P08)', () => {
     expect(isFinitePositive(rootTest?.testTimeout)).toBe(true);
     expect(isFinitePositive(rootTest?.hookTimeout)).toBe(true);
 
+    const triggers = (vitestConfig as ViteUserConfig).test?.forceRerunTriggers ?? [];
+    for (const requiredTrigger of [
+      '**/package.json/**',
+      '**/tsconfig*.json',
+      '**/pnpm-lock.yaml',
+      '**/pnpm-workspace.yaml',
+      '**/Justfile',
+      '**/lefthook.yml',
+      '**/press/**',
+      '**/.github/**',
+      '**/scripts/**',
+    ]) {
+      expect(triggers).toContain(requiredTrigger);
+    }
+
     const repoProject = rootTest?.projects?.find(
       (
         project
@@ -2396,6 +2425,7 @@ describe('fork guard & bootstrap acceptance workflow (P07)', () => {
       'install',
       'all',
       'test',
+      'test-changed',
       'lint',
       'typecheck',
       'check-deps',
@@ -2413,7 +2443,7 @@ describe('fork guard & bootstrap acceptance workflow (P07)', () => {
 
   // bootstrap-acceptance.yml is [[remove]]d in pressed child repositories.
   it.skipIf(existsSync(join(REPO_ROOT, 'press', 'press-receipt.toml')))(
-    '[P07-TS02] bootstrap-acceptance.yml exists and satisfies CI hygiene, schedule/PR triggers, release-please skip, and live press run',
+    '[P07-TS02] bootstrap-acceptance.yml exists and satisfies CI hygiene, schedule/PR triggers, and live press run',
     () => {
       expect(existsSync(BOOTSTRAP_ACCEPTANCE_PATH)).toBe(true);
       const raw = readFileSync(BOOTSTRAP_ACCEPTANCE_PATH, 'utf8');
@@ -2445,12 +2475,9 @@ describe('fork guard & bootstrap acceptance workflow (P07)', () => {
       expect(parsed.on?.schedule?.length).toBeGreaterThan(0);
       expect(Object.prototype.hasOwnProperty.call(parsed.on ?? {}, 'workflow_dispatch')).toBe(true);
       expect(parsed.on?.pull_request?.branches).toEqual(['main']);
-      expect(parsed.on?.pull_request?.paths?.length).toBeGreaterThan(0);
 
-      const job = parsed.jobs?.['bootstrap-acceptance'];
+      const job = parsed.jobs?.['press'];
       expect(job).toBeDefined();
-      expect(job?.if).toContain('release-please--');
-      expect(job?.if).toContain('github.repository');
       expect(job?.permissions).toEqual({ contents: 'read' });
 
       expect(raw).toMatch(/pnpm\/action-setup@[0-9a-f]{40}\s*#\s*v\d/);

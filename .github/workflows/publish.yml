@@ -32,7 +32,10 @@ jobs:
   # --- Cheap, un-privileged integrity gate: never contacts the registry. -----
   verify:
     name: verify-release
-    runs-on: ubuntu-latest
+    # Keep on a GitHub-hosted runner: this job approves the release that the publish jobs upload.
+    # Do not move it to Luxor, Blacksmith, or another third-party runner.
+    # RUNNER_PROTECTED_UBUNTU must only ever name a GitHub-hosted runner.
+    runs-on: ${{ vars.RUNNER_PROTECTED_UBUNTU || 'ubuntu-latest' }}
     permissions:
       # Read-only checkout + history for the ancestry check; nothing writes.
       contents: read
@@ -119,7 +122,10 @@ jobs:
   publish:
     name: publish-npm
     needs: verify
-    runs-on: ubuntu-latest
+    # Keep on a GitHub-hosted runner: this job can get a token that publishes to npm.
+    # Do not move it to Luxor, Blacksmith, or another third-party runner.
+    # RUNNER_PROTECTED_UBUNTU must only ever name a GitHub-hosted runner.
+    runs-on: ${{ vars.RUNNER_PROTECTED_UBUNTU || 'ubuntu-latest' }}
     # Protected environment: configure required reviewers on GitHub so a human
     # must approve before this job runs (preserves the source's publish-opt-in
     # intent). The npmjs.com trusted publisher must also name this environment.
@@ -194,7 +200,10 @@ jobs:
     name: publish-core-npm
     needs: verify
     if: vars.PUBLISH_CORE == 'true'
-    runs-on: ubuntu-latest
+    # Keep on a GitHub-hosted runner: this job can get a token that publishes to npm.
+    # Do not move it to Luxor, Blacksmith, or another third-party runner.
+    # RUNNER_PROTECTED_UBUNTU must only ever name a GitHub-hosted runner.
+    runs-on: ${{ vars.RUNNER_PROTECTED_UBUNTU || 'ubuntu-latest' }}
     environment: npm
     permissions:
       contents: read

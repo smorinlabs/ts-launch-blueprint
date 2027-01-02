@@ -134,10 +134,11 @@ just setup-hooks
 
 Pre-commit formats (oxfmt) and lints (oxlint) staged files and
 type-checks the repository; commit messages are checked by commitlint
-against Conventional Commits. Running the test suite on push is opt-in
-(`export TS_PROJECTS_PREPUSH_TESTS=1`) rather than mandatory, mirroring
-the source's "optional pre-commit" posture while making the default gate
-faster.
+against Conventional Commits. During editing, use `just test-changed [base]`
+for fast diff-based selective test runs; on `git push`, `pre-push` runs the
+full non-live test suite plus typecheck by default (with a strict docs-only
+fast-skip and `TS_PROJECTS_PREPUSH_TESTS=0` / `LEFTHOOK_EXCLUDE=test` escape
+hatches that keep `gitleaks-range` active).
 
 To run the full hook suite against every file on demand (not just staged
 changes), or verify commit messages against Conventional Commits:
@@ -151,7 +152,7 @@ just verify-commits  # commitlint over recent commits (default HEAD~10..HEAD)
 ## Customization for New Projects
 
 This repository is configured as a
-[template-press](https://github.com/smorinlabs/template-press) target
+[template-press](https://github.com/smorinlabs/template-press-rs) target
 (`press/press-source.toml` and `press/press-rules.toml`). Instead of manually
 editing scattered package names, `Justfile` variables, and manifests, stamp a
 fresh repository with `press rebrand`:
@@ -163,9 +164,9 @@ fresh repository with `press rebrand`:
 2. Verify tools, preview the plan, and apply the rebrand:
 
    ```bash
-   uvx --from template-press==5.0.0 press check-tools --target .
-   uvx --from template-press==5.0.0 press rebrand --target . --config ../press-answers.toml --dry-run
-   uvx --from template-press==5.0.0 press rebrand --target . --config ../press-answers.toml
+   uvx --from template-press==7.1.0 press check-tools --target .
+   uvx --from template-press==7.1.0 press rebrand --target . --config ../press-answers.toml --dry-run
+   uvx --from template-press==7.1.0 press rebrand --target . --config ../press-answers.toml
    ```
 
    This rewrites all identity surfaces (including workspace packages, CLI binary
@@ -173,7 +174,15 @@ fresh repository with `press rebrand`:
    versions to `0.1.0`, regenerates `pnpm-lock.yaml`, removes template-only
    files, and keeps `.github/workflows/difftree-pr-comment.yml` intact.
 
+   On Windows ARM64, see [Windows ARM64](#windows-arm64) first.
+
 3. **Node.js version floor**: update `.nvmrc` and the `engines`
    field in `package.json` together if you need a different Node floor
    than `>=24`. (The `devEngines.packageManager` entry was removed in favor
    of the `packageManager` field + `.npmrc` enforcement, D-035.)
+
+### Windows ARM64
+
+`template-press` 7.1.0 has prebuilt packages for macOS and Linux (x86_64 and
+ARM64) and Windows x64, but none for Windows ARM64. The `uvx` commands are
+untested there, so run them on a supported machine.

@@ -54,17 +54,18 @@ just setup-hooks
   (via `commitlint.config.mjs`, 100/200/200 header/body/footer limits), replacing
   the source's `gitlint` hook.
 
-### `pre-push`
+### `pre-push` (parallel jobs)
 
+- **`gitleaks-range`** — runs `bash scripts/check-gitleaks.sh --range` over the
+  pushed ref tuples (`use_stdin: true`) to block leaked secrets before push.
 - **`press-verify`** — runs `just press-verify` to verify template-press
   rebrand hygiene before pushing.
-- **`test`** — runs the full `just test` suite, but only if you export
-  `TS_PROJECTS_PREPUSH_TESTS=1`; otherwise it prints a skip notice. Unlike the
-  Python source (which ran `pytest` on every commit), the test suite here does
-  not run automatically at commit time — a full run on every commit taxes
-  contributor DX and trains people to reach for `--no-verify`. CI is the
-  backstop, and `just pre-commit-run` gives you the same gates locally on
-  demand.
+- **`test`** — runs `bash scripts/pre-push-tests.sh` (`use_stdin: true`), which
+  is **default ON** (`TS_PROJECTS_PREPUSH_TESTS:-1`, ADR 0019): it executes the
+  full non-live regression suite (`just test` + `sh scripts/typecheck.sh`,
+  excluding Playwright `just test-web-e2e` and `PRESS_ACCEPTANCE=1`) and
+  fast-skips branch deletions and strictly unpinned docs-only pushes. For fast
+  edit-verify loops before committing, use `just test-changed [base]`.
 
 ## Running the gates yourself
 
@@ -76,9 +77,17 @@ verify recent commit messages against Conventional Commits, run
 
 ## Skipping hooks
 
-Use `git commit --no-verify` to skip pre-commit/commit-msg hooks for a single
-commit. This is a deliberate escape hatch, not encouraged practice — CI still
-runs the full gate set.
+To skip only the `pre-push` test gate on an urgent push while keeping
+`gitleaks-range` and `press-verify` running, use one of the targeted escape
+hatches:
+
+```bash
+TS_PROJECTS_PREPUSH_TESTS=0 git push
+LEFTHOOK_EXCLUDE=test git push
+```
+
+Use `git commit --no-verify` only as a last-resort escape hatch for a single
+commit — CI still runs the full gate set.
 
 ## References
 

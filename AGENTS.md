@@ -73,7 +73,7 @@ repo-hygiene scaffolding.
   2. **Level 2 (`just setup`)**: installs pinned analyzers (`shellcheck`
      0.11.0, `actionlint` 1.7.12, `editorconfig-checker` 4.0.2, `gitleaks`
      8.27.2), runs `pnpm install`, wires lefthook + `.gitmessage` (`just
-setup-hooks`), restores `projects/.gitkeep`, and runs `just check-deps`.
+     setup-hooks`), restores `projects/.gitkeep`, and runs `just check-deps`.
      Put `~/.local/bin` on `PATH` for the installed analyzers.
 - **Optional turnkey toolchains**: `mise install` (`mise.toml`), `flox activate`
   (`.flox/env/manifest.toml`), and VS Code Dev Containers
@@ -95,6 +95,7 @@ setup-hooks`), restores `projects/.gitkeep`, and runs `just check-deps`.
 | Removable-app proof       | `just check-removable cli`, `api web`, `web`, or `cli api web` (core-only standalone library)                                     |
 | Type check                | `just typecheck` (`pnpm run typecheck`)                                                                                           |
 | Run tests                 | `just test` (Vitest) or `pnpm exec vitest run <file> -t '<name>'`                                                                 |
+| Selective tests (TIA)     | `just test-changed [base]` (fast inner loop: diff-based Vitest + contract/E2E routing, docs-only fast-skip; ADR 0019)             |
 | Advisory Bun tests        | `just test-bun` (Vitest under Bun, excludes `e2e.test.ts`; never `bun install` or bare `bun test`)                                |
 | Coverage (95/95/90/95)    | `just coverage` (`just open-coverage-report` opens HTML)                                                                          |
 | Build packages + apps     | `just build` (`packages/*/dist`, `apps/*/dist`)                                                                                   |
@@ -127,9 +128,11 @@ setup-hooks`), restores `projects/.gitkeep`, and runs `just check-deps`.
      `pnpm-lock-check`, `format` (`stage_fixed`), `check-large-files` (1 MB
      outside `docs/assets/`), `lint`, `boundaries`, `typecheck`, `gitleaks`
      (skipped when `CI=true`).
-   - `pre-push`: `gitleaks-range`, `press-verify`, optional tests
-     (`TS_PROJECTS_PREPUSH_TESTS=1`).
-     Hooks mirror CI; CI is the authority.
+   - `pre-push`: `gitleaks-range`, `press-verify`, and default-ON non-live tests
+     - typecheck (`scripts/pre-push-tests.sh`, strict docs-only fast-skip;
+       escape hatch `TS_PROJECTS_PREPUSH_TESTS=0` or `LEFTHOOK_EXCLUDE=test`,
+       keeping `gitleaks-range` active).
+       Hooks mirror CI; CI is the authority.
 
 ## Pull Request Review Comments — MERGE GUARD (hard, enforced)
 
@@ -191,6 +194,29 @@ For **every** review comment (human or bot), complete all three steps:
 - `oxlint`, `oxfmt`, `dependency-cruiser`, `cspell`
 - `lefthook`, `@commitlint/cli`, `@commitlint/config-conventional`
 - `publint`, `@arethetypeswrong/cli`, `yaml`, `pino-pretty`
+
+## CI runners: change variables, not workflows
+
+Most jobs pick their runner through a repository variable with a GitHub-hosted default. The rest
+have a fixed GitHub-hosted label. To run a private repository's CI on Luxor, Blacksmith, or another
+provider, set the variables with `gh variable set NAME --repo OWNER/REPO --body LABEL`. To return
+to GitHub, delete them.
+
+| Variable                  | Controls                                                                                          | Default                                      |
+| ------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `RUNNER_UBUNTU`           | Standard Linux jobs                                                                               | `ubuntu-latest`                              |
+| `RUNNER_SLIM`             | Small jobs: CI change detection, `ci-ok`, CodeQL visibility check                                 | `ubuntu-slim`                                |
+| `RUNNER_MACOS`            | The macOS leg of the CI test matrix                                                               | `macos-latest`                               |
+| `RUNNER_WINDOWS`          | The Windows leg of the CI test matrix                                                             | `windows-latest`                             |
+| `RUNNER_PROTECTED_UBUNTU` | Release, package and container publish, Claude, audit triage, security scan, and contributor jobs | `ubuntu-latest`; audit triage `ubuntu-24.04` |
+
+- Never edit `runs-on` to change provider, and never run `luxor runners migrate`.
+- Set variables on one repository, never on the organization.
+- In a public repository, including the template itself, leave every runner variable unset.
+- Leave `RUNNER_PROTECTED_*` unset everywhere. Those jobs can receive keys or publish, and stay on
+  GitHub.
+- A new job uses the same expression as its neighbors. Declare a new variable under
+  `config-variables` in `.github/actionlint.yaml`.
 
 ## Releases
 

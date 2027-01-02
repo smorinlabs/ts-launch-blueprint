@@ -16,7 +16,7 @@ import {
   type ConfigLogLevel,
 } from './config.js';
 import { UsageError } from './exit-codes.js';
-import { ensureDir, isWindowsPlatform, logFile, TOOL_DIR_NAME } from './xdg-paths.js';
+import { ENV_PREFIX, ensureDir, isWindowsPlatform, logFile, TOOL_DIR_NAME } from './xdg-paths.js';
 
 /** Harmonized log levels matching `[logging].level` and `[logging].file_level`. */
 export type LogLevel = ConfigLogLevel;
@@ -40,7 +40,6 @@ const ROTATE_MAX_BYTES = 10 * 1024 * 1024;
 const ROTATE_BACKUP_COUNT = 5;
 const REDACTED = '[REDACTED]';
 
-const ENV_PREFIX = TOOL_DIR_NAME.toUpperCase().replaceAll('-', '_');
 export const LOG_LEVEL_ENV_VAR: string = `${ENV_PREFIX}_LOG_LEVEL`;
 export const LOG_FILE_ENV_VAR: string = `${ENV_PREFIX}_LOG_FILE`;
 export const LOG_FORMAT_ENV_VAR: string = `${ENV_PREFIX}_LOG_FORMAT`;

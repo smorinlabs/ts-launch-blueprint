@@ -36,18 +36,18 @@ raises `ConfigError` (`TS001`, exit `1`).
 ### Keys and Schema
 
 ```toml
-workspace = "My Workspace"  # optional default workspace filter
-limit = 200                 # optional default maximum number of projects
+workspace = "My Workspace" # optional default workspace filter
+limit = 200 # optional default maximum number of projects
 
 [output]
-format = "text"             # text | json | csv | markdown
-color = "auto"              # auto | always | never
+format = "text" # text | json | csv | markdown
+color = "auto" # auto | always | never
 
 [logging]
-level = "warning"           # debug | info | warning | error | critical
-file = ""                   # optional log file path
-file_level = "debug"        # debug | info | warning | error | critical
-format = "text"             # text | json
+level = "warning" # debug | info | warning | error | critical
+file = "" # optional log file path
+file_level = "debug" # debug | info | warning | error | critical
+format = "text" # text | json
 ```
 
 All keys are optional and validated with Zod (`configFileSchema` in
@@ -168,8 +168,10 @@ Configures lefthook, the git-hooks runner (installed via the
 package.json `prepare` script). Runs `shellcheck` + `actionlint` +
 `editorconfig-checker` + `cspell` + `pnpm-lock-check` + `format` +
 `check-large-files` + `lint` + `boundaries` + `typecheck` sequentially on
-`pre-commit`, `commitlint` on `commit-msg`, and `press-verify` + an
-opt-in test run on `pre-push` (`TS_PROJECTS_PREPUSH_TESTS=1`). See
+`pre-commit`, `commitlint` on `commit-msg`, and `gitleaks-range` +
+`press-verify` + default-ON non-live tests and typecheck on `pre-push`
+(`scripts/pre-push-tests.sh`; escape hatch `TS_PROJECTS_PREPUSH_TESTS=0` or
+`LEFTHOOK_EXCLUDE=test`). See
 [lefthook.yml](https://github.com/smorinlabs/ts-launch-blueprint/blob/main/lefthook.yml)
 and [Lefthook](../tools/lefthook.md).
 

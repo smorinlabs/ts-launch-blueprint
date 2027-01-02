@@ -33,9 +33,8 @@ import {
   resolveLogFormat,
 } from './logger.js';
 import { maybeShowFirstRunHint } from './onboarding.js';
-import { TOOL_DIR_NAME } from './xdg-paths.js';
+import { ENV_PREFIX, TOOL_DIR_NAME } from './xdg-paths.js';
 
-const ENV_PREFIX = TOOL_DIR_NAME.toUpperCase().replaceAll('-', '_');
 const OUTPUT_ENV_VAR = `${ENV_PREFIX}_OUTPUT`;
 
 /** Command subclass converting bare-group `error: true` help calls to exit 0 on stdout. */

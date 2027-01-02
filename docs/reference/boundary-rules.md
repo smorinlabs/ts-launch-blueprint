@@ -85,13 +85,13 @@ boundary rule; fix the import.**
 
 ## Where Each Check Runs
 
-| Check                                                                          | Local                               | Git hook                              | CI                                              |
-| ------------------------------------------------------------------------------ | ----------------------------------- | ------------------------------------- | ----------------------------------------------- |
-| oxlint rules                                                                   | `just lint`, `just all`             | pre-commit `lint` (staged files)      | `Lint` step, hook-suite step                    |
-| dependency-cruiser rules                                                       | `just check-boundaries`, `just all` | pre-commit `boundaries` (whole graph) | `Architecture boundaries` step, hook-suite step |
-| Proof tests (`tests/boundaries.test.ts`)                                       | `just test`, `just all`             | pre-push (opt-in)                     | `Test` step                                     |
-| `[no-path-alias]`                                                              | `just test`, `just all`             | pre-push (opt-in)                     | `Test` step                                     |
-| Removable app (`just check-removable cli` / `api web` / `web` / `cli api web`) | on demand                           | —                                     | `Removable app check` step                      |
+| Check                                                                          | Local                               | Git hook                                                     | CI                                              |
+| ------------------------------------------------------------------------------ | ----------------------------------- | ------------------------------------------------------------ | ----------------------------------------------- |
+| oxlint rules                                                                   | `just lint`, `just all`             | pre-commit `lint` (staged files)                             | `Lint` step, hook-suite step                    |
+| dependency-cruiser rules                                                       | `just check-boundaries`, `just all` | pre-commit `boundaries` (whole graph)                        | `Architecture boundaries` step, hook-suite step |
+| Proof tests (`tests/boundaries.test.ts`)                                       | `just test`, `just all`             | pre-push (default ON; opt-out `TS_PROJECTS_PREPUSH_TESTS=0`) | `Test` step                                     |
+| `[no-path-alias]`                                                              | `just test`, `just all`             | pre-push (default ON; opt-out `TS_PROJECTS_PREPUSH_TESTS=0`) | `Test` step                                     |
+| Removable app (`just check-removable cli` / `api web` / `web` / `cli api web`) | on demand                           | —                                                            | `Removable app check` step                      |
 
 `just check-removable` is not part of `just all`: it reinstalls dependencies
 in a temp copy, so it needs the network and takes a while.
@@ -104,7 +104,7 @@ removes them together. `apps/web` uses the API's router type, so:
 - **The CLI** or **the web app** can be removed on its own:
   `just check-removable cli`, `just check-removable web`.
 - **The API** goes together with the web app (`just check-removable api
-web`), or you replace the web app's client first.
+  web`), or you replace the web app's client first.
 - **All apps together** (`just check-removable cli api web`) prove
   `packages/core` builds, tests, typechecks, and passes `just pack-check-core`
   as a pure standalone library repository.
@@ -131,7 +131,7 @@ CLI:
    (`apps/cli/package.json`) and the three `working-directory: apps/cli`
    steps, or the whole workflow if nothing else is published.
 6. `.github/workflows/ci.yml`: the `Build` and `Removable app check
-(apps/cli)` steps, and the Bun lane's e2e exclude.
+   (apps/cli)` steps, and the Bun lane's e2e exclude.
 7. `.gitignore`: the `apps/cli/README.md` and `apps/cli/LICENSE` lines.
 8. `.vscode/launch.json`: the three CLI launch configurations.
 9. `tests/repo-hygiene.test.ts`: the version-sync test skips itself when

@@ -9,6 +9,12 @@ import { posix, win32 } from 'node:path';
 /** Tool directory name under XDG and Windows app directories. */
 export const TOOL_DIR_NAME = 'ts-projects' as const;
 
+/**
+ * Prefix of every application environment variable. Written out, not derived from
+ * `TOOL_DIR_NAME`: a rebranded project can have a command name unrelated to it.
+ */
+export const ENV_PREFIX = 'TS_PROJECTS' as const;
+
 /** Canonical TOML configuration filename. */
 export const CONFIG_FILE_NAME = 'ts-projects_config.toml' as const;
 
