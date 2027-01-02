@@ -1,38 +1,21 @@
 # SPDX-License-Identifier: MIT
 
 # Blueprint-only acceptance; generation removes this workflow and its tests.
+#
+# `press verify` can pass on a template that `press rebrand` cannot press, so
+# this workflow presses real copies, then builds and tests each new project.
+# `bootstrap-acceptance` is the one job to require: it always reports. There is
+# no `paths:` filter, because a workflow that never starts leaves a required
+# check pending forever; `plan` decides whether the heavy jobs are needed.
 name: bootstrap-acceptance
 
 on:
   schedule:
     - cron: '37 6 * * 3'
   workflow_dispatch: {}
+  merge_group:
   pull_request:
     branches: [main]
-    paths:
-      - '.github/workflows/bootstrap-acceptance.yml'
-      - 'tests/press-acceptance.test.ts'
-      - 'tests/press-config.test.ts'
-      - 'tests/guard.test.ts'
-      - 'tests/bootstrap-skill.test.ts'
-      - 'press/**'
-      - 'scripts/**'
-      - 'packages/**'
-      - 'apps/**'
-      - 'docs/about/**'
-      - 'docs/tutorials/**'
-      - 'docs/skills/**'
-      - '.nvmrc'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'tsconfig*.json'
-      - 'vitest.config.ts'
-      - 'Makefile'
-      - 'Justfile'
-      - 'lefthook.yml'
-      - 'release-please-config.json'
-      - '.release-please-manifest.json'
 
 permissions: {}
 
@@ -41,14 +24,52 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  bootstrap-acceptance:
-    # A same-repo release-please PR only bumps the version and changelog of
-    # commits that already passed acceptance on their own PRs, so skip it there
-    # (not a required check). Weekly schedule and manual dispatch still run it.
-    if: >-
-      github.event_name != 'pull_request' ||
-      !startsWith(github.head_ref, 'release-please--') ||
-      github.event.pull_request.head.repo.full_name != github.repository
+  plan:
+    runs-on: ${{ vars.RUNNER_SLIM || 'ubuntu-slim' }}
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide whether the change can affect a press
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        # Skip only when every change adds or edits a regular file in a folder
+        # the press removes. Deletions and symlinks there do break a press.
+        run: |
+          set -euo pipefail
+          removed='projects|docs/port'
+          run=true
+          if [ "$EVENT_NAME" = "pull_request" ] \
+              && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            changes="$(git diff --raw --no-renames --no-abbrev "${BASE_SHA}...HEAD")"
+            safe="^:(000000|100644) 100644 [0-9a-f]+ [0-9a-f]+ [AM]"$'\t'"(${removed})/"
+            # grep exits 1 only when it ran and found no unsafe change.
+            unsafe=0
+            grep -vE "$safe" <<< "$changes" || unsafe=$?
+            if [ "$unsafe" -eq 1 ]; then
+              run=false
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  press:
+    name: press (${{ matrix.name-set }})
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Must match the supported NAME_SETS in tests/press-acceptance.test.ts.
+        name-set: [same-shape, unrelated]
     runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
     permissions:
       contents: read
@@ -79,4 +100,39 @@ jobs:
           just setup
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Generate and exercise a fresh child repository
-        run: PRESS_ACCEPTANCE=1 pnpm exec vitest run tests/press-acceptance.test.ts
+        env:
+          PRESS_NAME_SET: ${{ matrix.name-set }}
+        run: >-
+          PRESS_ACCEPTANCE=1 pnpm exec vitest run tests/press-acceptance.test.ts
+          -t 'live template-press acceptance'
+
+  bootstrap-acceptance:
+    name: bootstrap-acceptance
+    needs: [plan, press]
+    # Without always(), a failed need would skip this job, and GitHub counts a
+    # skipped required check as passed.
+    if: always()
+    runs-on: ${{ vars.RUNNER_SLIM || 'ubuntu-slim' }}
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: Report the result
+        id: gate
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          RUN: ${{ needs.plan.outputs.run }}
+          PRESS_RESULT: ${{ needs.press.result }}
+          WAITING: one-word (needs template-press 7.1.0)
+        run: |
+          set -euo pipefail
+          echo "plan: $PLAN_RESULT, press needed: $RUN, press: $PRESS_RESULT" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -n "$WAITING" ]; then
+            echo "::warning::Name sets not yet supported and not tested: $WAITING"
+            printf '\n**Not yet supported, not tested:** %s\n' "$WAITING" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          case "$PLAN_RESULT/$RUN/$PRESS_RESULT" in
+            success/true/success) echo "PASS: every supported name set was pressed, built and tested" ;;
+            success/false/skipped) echo "PASS: no change can affect a press" ;;
+            *) echo "FAIL: a real press failed or did not run" >&2; exit 1 ;;
+          esac

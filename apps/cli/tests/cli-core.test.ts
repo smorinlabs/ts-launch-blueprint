@@ -486,6 +486,7 @@ describe('doctor and doctor --bundle', () => {
         TS_PROJECTS_SOURCE: 'memory',
         TS_PROJECTS_OUTPUT: 'json',
         TS_PROJECTS_LOG_FILE: logPath,
+        OTHER_APP_SETTING: 'not-ours',
       },
     });
     const code = await runCli(['doctor', '--bundle', '--json'], h.deps);
@@ -499,6 +500,7 @@ describe('doctor and doctor --bundle', () => {
       'secret-cred',
       'secret-priv',
       'DO_NOT_LEAK_THIS_LOG_CONTENT',
+      'not-ours',
     ]) {
       expect(raw).not.toContain(secret);
     }

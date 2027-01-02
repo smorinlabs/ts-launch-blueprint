@@ -2443,7 +2443,7 @@ describe('fork guard & bootstrap acceptance workflow (P07)', () => {
 
   // bootstrap-acceptance.yml is [[remove]]d in pressed child repositories.
   it.skipIf(existsSync(join(REPO_ROOT, 'press', 'press-receipt.toml')))(
-    '[P07-TS02] bootstrap-acceptance.yml exists and satisfies CI hygiene, schedule/PR triggers, release-please skip, and live press run',
+    '[P07-TS02] bootstrap-acceptance.yml exists and satisfies CI hygiene, schedule/PR triggers, and live press run',
     () => {
       expect(existsSync(BOOTSTRAP_ACCEPTANCE_PATH)).toBe(true);
       const raw = readFileSync(BOOTSTRAP_ACCEPTANCE_PATH, 'utf8');
@@ -2475,12 +2475,9 @@ describe('fork guard & bootstrap acceptance workflow (P07)', () => {
       expect(parsed.on?.schedule?.length).toBeGreaterThan(0);
       expect(Object.prototype.hasOwnProperty.call(parsed.on ?? {}, 'workflow_dispatch')).toBe(true);
       expect(parsed.on?.pull_request?.branches).toEqual(['main']);
-      expect(parsed.on?.pull_request?.paths?.length).toBeGreaterThan(0);
 
-      const job = parsed.jobs?.['bootstrap-acceptance'];
+      const job = parsed.jobs?.['press'];
       expect(job).toBeDefined();
-      expect(job?.if).toContain('release-please--');
-      expect(job?.if).toContain('github.repository');
       expect(job?.permissions).toEqual({ contents: 'read' });
 
       expect(raw).toMatch(/pnpm\/action-setup@[0-9a-f]{40}\s*#\s*v\d/);

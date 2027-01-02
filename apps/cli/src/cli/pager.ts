@@ -6,12 +6,12 @@ import { writeFileSync } from 'node:fs';
 import { realPager } from './adapters.js';
 import type { CliContext, CliDeps } from './deps.js';
 import { type CliTableResult, type OutputFormat, renderFormattedResult } from './format.js';
-import { isWindowsPlatform, TOOL_DIR_NAME } from './xdg-paths.js';
+import { ENV_PREFIX, isWindowsPlatform } from './xdg-paths.js';
 
 /** Default pager command (`-F` quit if one screen, `-R` pass ANSI, `-X` no alt-screen clear). */
 export const DEFAULT_PAGER = 'less -FRX' as const;
 
-const PAGER_ENV_VAR = `${TOOL_DIR_NAME.toUpperCase().replaceAll('-', '_')}_PAGER`;
+const PAGER_ENV_VAR = `${ENV_PREFIX}_PAGER`;
 
 /**
  * Resolve pager command: `TS_PROJECTS_PAGER` > `PAGER` > `"less -FRX"`.

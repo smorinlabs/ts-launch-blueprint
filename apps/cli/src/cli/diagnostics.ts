@@ -7,7 +7,7 @@ import { VERSION } from '../version.js';
 import { type ConfigSettings, TOKEN_ENV_VAR, type ResolvedConfig } from './config.js';
 import type { CliDeps } from './deps.js';
 import type { CliTableResult } from './format.js';
-import { logFile, TOOL_DIR_NAME } from './xdg-paths.js';
+import { ENV_PREFIX, logFile } from './xdg-paths.js';
 
 const MIN_NODE_MAJOR = 24;
 const SENSITIVE_ENV_MARKERS: readonly string[] = [
@@ -18,8 +18,6 @@ const SENSITIVE_ENV_MARKERS: readonly string[] = [
   'CRED',
   'PRIVATE',
 ];
-
-const ENV_PREFIX = `${TOOL_DIR_NAME.toUpperCase().replaceAll('-', '_')}_`;
 
 /** Status of a single diagnostic check. */
 export type CheckStatus = 'ok' | 'warn' | 'error';
@@ -141,7 +139,7 @@ function redactAppEnv(env: Record<string, string | undefined>): Record<string, s
   const keys = Object.keys(env);
   keys.sort();
   for (const key of keys) {
-    if (!key.startsWith(ENV_PREFIX)) {
+    if (!key.startsWith(`${ENV_PREFIX}_`)) {
       continue;
     }
     const raw = env[key];
