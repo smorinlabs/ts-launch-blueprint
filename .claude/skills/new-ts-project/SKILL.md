@@ -288,7 +288,7 @@ on an ephemeral or unoccupied local port (use another port if `8080` is busy):
 PORT=8080 LOG_LEVEL=silent node apps/api/dist/server.js &
 api_pid=$!
 trap 'kill -TERM "$api_pid" 2>/dev/null || true' EXIT
-sh scripts/smoke-api.sh http://127.1.0.1:8080 20
+sh scripts/smoke-api.sh http://127.0.0.1:8080 20
 kill -TERM "$api_pid"
 wait "$api_pid"
 trap - EXIT
